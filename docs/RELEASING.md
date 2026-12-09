@@ -24,8 +24,9 @@ Two GitHub Actions workflows live in `.github/workflows/`.
    ```
 
    A tag with a hyphen, such as `v0.2.0-beta.1`, becomes a pre-release.
-5. Wait for **Actions > Release** to finish (about 30 to 40 minutes). It refuses to build if
-   the tag and the three version numbers disagree.
+5. Wait for **Actions > Release** to finish. Windows and Linux take about 10 minutes and
+   macOS about 16, plus any wait for a free GitHub runner. It refuses to build if the tag and
+   the three version numbers disagree.
 6. Open **Releases**. The new release is a **draft**, visible only to maintainers. Check the
    notes, download one installer per system and try it, then press **Publish release**.
 
@@ -75,6 +76,17 @@ bsty-miner and the built-in node option is unavailable. To bundle them, add a st
 and signatures, and copies them into `src-tauri/binaries/` as described in
 [`src-tauri/binaries/README.md`](../src-tauri/binaries/README.md). Then add
 `--config src-tauri/tauri.sidecars.conf.json` to the build arguments.
+
+## When a job fails
+
+* **"The job was not acquired by Runner"**: GitHub had no free macOS runner. Nothing is wrong
+  with the code. Open the run and choose **Re-run failed jobs**.
+* **"Found version mismatched Tauri packages"**: after updating Rust dependencies, move
+  `@tauri-apps/api`, `@tauri-apps/cli` and `@tauri-apps/plugin-dialog` in `package.json` to the
+  same major.minor versions as `tauri` and `tauri-plugin-dialog` in `Cargo.lock`.
+* A Clippy failure after a Rust update usually means a new lint. Fix the code rather than
+  turning the lint off, unless the lint is wrong for this code (then add an `#[allow]` with
+  a comment saying why).
 
 ## Keeping CI current
 
