@@ -10,6 +10,12 @@
 | Accessibility audit | `python3 tools/e2e/a11y_audit.py` | 28 page checks | axe-core WCAG 2.0/2.1/2.2 A+AA on all 14 screens in dark and light mode (mock backend) |
 | Screenshot tour | `python3 tools/e2e/screenshots.py '<targets>'` | n/a | Visual review in dark, light, maximum contrast and 150% text |
 
+Every suite above except the screenshot tour runs automatically on each pull request in
+GitHub Actions (`.github/workflows/ci.yml`), together with `cargo fmt --check`, Clippy with
+warnings as errors on Linux, Windows and macOS, and a build with the minimum Rust version.
+The regtest job builds GlobalBoost Core 25.1.0 from source once and caches it. See
+[RELEASING.md](RELEASING.md).
+
 Start the regtest node for the integration test:
 
 ```sh
