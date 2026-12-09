@@ -155,7 +155,7 @@ pub fn plan(req: &TransferRequest) -> Result<TransferPlan, TransferError> {
     let mut inputs = vec![ins.clone()];
     let mut funding: Vec<&Candidate> =
         req.funding.iter().filter(|c| !c.inscribed && !(c.txid == ins.txid && c.vout == ins.vout)).collect();
-    funding.sort_by(|a, b| b.value.cmp(&a.value));
+    funding.sort_by_key(|c| std::cmp::Reverse(c.value));
     let committed = padding.unwrap_or(0) + recipient_value;
 
     let mut iter = funding.into_iter();

@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex, RwLock};
 pub struct Paths {
     pub settings_file: PathBuf,
     pub labels_dir: PathBuf,
+    /// Arti state and cache. Only read when the embedded Tor client is compiled in.
+    #[cfg_attr(not(feature = "tor-embedded"), allow(dead_code))]
     pub tor_dir: PathBuf,
     pub node_datadir: PathBuf,
     pub log_dir: PathBuf,

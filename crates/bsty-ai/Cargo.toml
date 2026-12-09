@@ -3,6 +3,7 @@ name = "bsty-ai"
 description = "Local-only relay between the wallet's Private AI Studio panel and model servers on this machine"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

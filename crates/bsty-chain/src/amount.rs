@@ -105,7 +105,7 @@ fn group_thousands(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -167,6 +167,6 @@ mod tests {
     #[test]
     fn core_floats_round_correctly() {
         assert_eq!(Amount::from_core(0.1 + 0.2), Amount(30_000_000));
-        assert_eq!(Amount::from_core(20999999.97690000), Amount(2_099_999_997_690_000));
+        assert_eq!(Amount::from_core(20_999_999.976_9), Amount(2_099_999_997_690_000));
     }
 }
