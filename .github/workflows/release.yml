@@ -5,14 +5,21 @@ name: Release
 # release with all of them attached. Nothing is public until a maintainer
 # reviews the draft and presses Publish.
 #
-# Running this workflow by hand (Actions > Release > Run workflow) builds the
-# same installers as downloadable artifacts without creating a release.
+# Running this workflow by hand (Actions > Release > Run workflow), or opening a
+# pull request that changes the packaging setup, builds the same installers as
+# downloadable artifacts without creating a release.
 #
 # See docs/RELEASING.md for the full checklist and the optional signing secrets.
 
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/actions/**
+      - src-tauri/tauri.conf.json
+      - src-tauri/icons/**
   workflow_dispatch:
 
 permissions:
