@@ -5,7 +5,7 @@ Two GitHub Actions workflows live in `.github/workflows/`.
 | Workflow | Runs when | What it does |
 |---|---|---|
 | `ci.yml` | every pull request, every push to `main` | formatting, Clippy and tests on Linux, Windows and macOS; a build with the minimum Rust version; TypeScript typecheck, tests and build; the axe-core accessibility audit; the full wallet flow against GlobalBoost Core in regtest |
-| `release.yml` | a pushed version tag, or **Run workflow** by hand | installers for Windows, macOS and Linux, `SHA256SUMS.txt`, and (for tags) a draft GitHub release |
+| `release.yml` | a pushed version tag, **Run workflow** by hand, or a pull request that changes the packaging setup | installers for Windows, macOS and Linux, `SHA256SUMS.txt`, and (for tags only) a draft GitHub release |
 
 ## Cutting a release
 
