@@ -3,6 +3,7 @@ name = "bsty-miner"
 description = "Supervises the bundled bsty-miner (pool mining) and parses its status output"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

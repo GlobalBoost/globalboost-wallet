@@ -227,7 +227,7 @@ pub async fn collect_utxos(state: &AppState) -> AppResult<Vec<UtxoView>> {
             }
         })
         .collect();
-    out.sort_by(|a, b| b.amount.cmp(&a.amount));
+    out.sort_by_key(|u| std::cmp::Reverse(u.amount));
     Ok(out)
 }
 
@@ -328,7 +328,7 @@ pub async fn list_transactions(
             r.category = if r.amount.to_sat() >= 0 { "receive".into() } else { "send".into() };
         }
     }
-    out.sort_by(|a, b| b.time.cmp(&a.time));
+    out.sort_by_key(|t| std::cmp::Reverse(t.time));
     Ok(out)
 }
 

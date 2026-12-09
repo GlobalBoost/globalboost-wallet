@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
+// The variant names are the saved settings format ("local_node", ...), so keep them.
+#[allow(clippy::enum_variant_names)]
 pub enum Backend {
     /// GlobalBoost Core running on this computer (cookie auth from its data folder).
     LocalNode,

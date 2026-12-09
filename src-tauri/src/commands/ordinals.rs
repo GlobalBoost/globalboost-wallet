@@ -83,7 +83,7 @@ pub async fn ord_wallet_inscriptions(state: State<'_, AppState>) -> AppResult<Wa
     // Keep only inscriptions that sit on an output we still own.
     let owned: BTreeSet<String> = utxos.iter().map(|u| u.outpoint.clone()).collect();
     found.retain(|c| c.satpoint().is_some_and(|sp| owned.contains(&format!("{}:{}", sp.txid, sp.vout))));
-    found.sort_by(|a, b| b.number.cmp(&a.number));
+    found.sort_by_key(|i| std::cmp::Reverse(i.number));
     found.dedup_by(|a, b| a.id == b.id);
 
     let mut protected_now = 0;

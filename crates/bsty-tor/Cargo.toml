@@ -3,6 +3,7 @@ name = "bsty-tor"
 description = "Built-in Tor for the GlobalBoost wallet: embedded Arti client behind a loopback SOCKS5 port"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

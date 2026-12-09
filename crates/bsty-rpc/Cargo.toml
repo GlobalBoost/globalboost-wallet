@@ -3,6 +3,7 @@ name = "bsty-rpc"
 description = "Async JSON-RPC client for GlobalBoost Core (globalboostd / globalboost-qt)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
