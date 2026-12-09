@@ -1,0 +1,178 @@
+name: CI
+
+# Runs on every pull request and on every push to main. A pull request can be
+# merged when all jobs here are green.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  frontend:
+    name: TypeScript (typecheck, tests, build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and component tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+
+  accessibility:
+    name: Accessibility audit (axe-core, WCAG 2.2 AA)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the UI with the pretend backend
+        run: npm run build:mock
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Audit every screen in dark and light mode
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          python tools/e2e/a11y_audit.py
+
+  rust:
+    name: Rust (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy without the embedded Tor client
+        if: runner.os == 'Linux'
+        run: cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  msrv:
+    name: Rust minimum version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: echo "version=$(grep -m1 -Po '^rust-version = "\K[^"]+' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build with Rust ${{ steps.msrv.outputs.version }}
+        run: cargo check --workspace --all-targets --locked
+
+  regtest:
+    name: Wallet flow against GlobalBoost Core (regtest)
+    runs-on: ubuntu-24.04
+    env:
+      # GlobalBoost Core release the wallet is tested against. Bump to test a new release.
+      CORE_REF: v25.1.0
+      DATADIR: ${{ github.workspace }}/../gb-regtest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Restore GlobalBoost Core build
+        id: core-cache
+        uses: actions/cache@v5
+        with:
+          path: core-bin
+          key: globalboost-core-${{ env.CORE_REF }}-ubuntu-24.04-v1
+      - name: Check out GlobalBoost Core ${{ env.CORE_REF }}
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: GlobalBoost/GlobalBoost-Y
+          ref: ${{ env.CORE_REF }}
+          path: core-src
+          persist-credentials: false
+      - name: Build globalboostd and globalboost-cli
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libtool autotools-dev \
+            automake pkg-config bsdmainutils python3 libevent-dev libboost-dev libsqlite3-dev
+          cd core-src
+          ./autogen.sh
+          ./configure --disable-tests --disable-bench --without-gui --disable-zmq --without-miniupnpc \
+            --without-natpmp --disable-fuzz-binary --with-sqlite --without-bdb --disable-man --without-libs \
+            CXXFLAGS="-O1 -g0"
+          make -j"$(nproc)" -C src globalboostd globalboost-cli
+          mkdir -p ../core-bin
+          cp src/globalboostd src/globalboost-cli ../core-bin/
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Start a regtest node
+        run: |
+          core-bin/globalboostd --version | head -1
+          mkdir -p "$DATADIR"
+          core-bin/globalboostd -regtest -datadir="$DATADIR" -fallbackfee=0.0001 -daemon
+          core-bin/globalboost-cli -regtest -datadir="$DATADIR" -rpcwait -rpcwaittimeout=60 getblockchaininfo > /dev/null
+      - name: Create, mine, coin control, sign, broadcast, freeze, multisig
+        env:
+          GBW_REGTEST_DATADIR: ${{ env.DATADIR }}
+        run: cargo test -p bsty-rpc --test regtest --locked -- --nocapture
+      - name: Node log
+        if: failure()
+        run: tail -n 200 "$DATADIR/regtest/debug.log"
+      - name: Stop the node
+        if: always()
+        run: core-bin/globalboost-cli -regtest -datadir="$DATADIR" stop || true

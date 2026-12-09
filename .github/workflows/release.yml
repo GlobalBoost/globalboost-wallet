@@ -1,0 +1,178 @@
+name: Release
+
+# Pushing a version tag (v0.1.0, v0.2.0-beta.1, ...) builds installers for
+# Windows, macOS and Linux, writes SHA256SUMS.txt and opens a DRAFT GitHub
+# release with all of them attached. Nothing is public until a maintainer
+# reviews the draft and presses Publish.
+#
+# Running this workflow by hand (Actions > Release > Run workflow) builds the
+# same installers as downloadable artifacts without creating a release.
+#
+# See docs/RELEASING.md for the full checklist and the optional signing secrets.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  version:
+    name: Check version numbers
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: v
+        run: |
+          app=$(jq -r .version src-tauri/tauri.conf.json)
+          npm=$(jq -r .version package.json)
+          cargo=$(grep -m1 -Po '^version = "\K[^"]+' Cargo.toml)
+          echo "tauri.conf.json: $app  package.json: $npm  Cargo.toml: $cargo"
+          if [ "$app" != "$npm" ] || [ "$app" != "$cargo" ]; then
+            echo "::error::The version numbers in tauri.conf.json, package.json and Cargo.toml must match."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "$app" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the app version $app. Update the version first, then tag."
+            exit 1
+          fi
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            args: ''
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+          # Packages built here need glibc 2.39 or newer: Ubuntu 24.04, Debian 13,
+          # Fedora 40 and later. (GitHub retires its Ubuntu 22.04 runners in April 2027.)
+          - name: Linux x64
+            os: ubuntu-24.04
+            args: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-deps
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - run: npm ci
+
+      # Without an Apple Developer ID the app is ad-hoc signed: it runs, but macOS asks
+      # the user to approve it once in System Settings > Privacy & Security.
+      - name: macOS signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              if [ -n "${!v}" ]; then echo "$v=${!v}" >> "$GITHUB_ENV"; fi
+            done
+            echo "Signing with the Developer ID certificate from the repository secrets."
+          else
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "::notice::No Apple certificate configured. The macOS app is ad-hoc signed and not notarized."
+          fi
+
+      - name: Build installers
+        env:
+          # linuxdeploy runs as an AppImage; this avoids needing FUSE on the runner.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          NO_STRIP: true
+        run: npm run tauri build -- ${{ matrix.args }}
+
+      - name: Collect installers
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p installers
+          for dir in target/release/bundle target/*/release/bundle; do
+            for f in "$dir"/dmg/*.dmg "$dir"/msi/*.msi "$dir"/nsis/*.exe \
+                     "$dir"/deb/*.deb "$dir"/rpm/*.rpm "$dir"/appimage/*.AppImage; do
+              # Spaces become dashes so the file names match the release assets exactly.
+              cp "$f" "installers/$(basename "$f" | tr ' ' '-')"
+            done
+          done
+          ls -l installers
+          [ -n "$(ls installers)" ] || { echo "::error::No installers were produced."; exit 1; }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: installers-${{ runner.os }}
+          path: installers/*
+          if-no-files-found: error
+
+  publish:
+    name: Checksums and draft release
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - name: SHA-256 checksums
+        working-directory: installers
+        run: |
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Keep every installer and the checksums together
+        uses: actions/upload-artifact@v6
+        with:
+          name: GlobalBoost-Wallet-${{ needs.version.outputs.version }}-all-platforms
+          path: installers/*
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" installers/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft $prerelease \
+            --title "GlobalBoost Wallet $TAG" \
+            --notes "$(cat .github/release-notes.md)" --generate-notes
+          echo "::notice::Draft release $TAG created. Review it under Releases, then press Publish."

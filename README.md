@@ -10,6 +10,12 @@
   offline paper wallets, CPU mining and a private AI studio, in one app.
 </p>
 
+<p align="center">
+  <a href="https://github.com/GlobalBoost/globalboost-wallet/actions/workflows/ci.yml"><img src="https://github.com/GlobalBoost/globalboost-wallet/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/GlobalBoost/globalboost-wallet/releases"><img src="https://img.shields.io/github/v/release/GlobalBoost/globalboost-wallet?include_prereleases&label=download" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
 ![Overview in dark mode](docs/screenshots/overview-dark.png)
 
 ## What it does
@@ -38,7 +44,9 @@
 1. Install **GlobalBoost Core 25.1 or newer** from
    [github.com/GlobalBoost/GlobalBoost-Y](https://github.com/GlobalBoost/GlobalBoost-Y/releases)
    and let it sync. For the Qt app, add `server=1` to `globalboost.conf`.
-2. Install and open GlobalBoost Wallet. Choose **Settings > Connection > Node on this computer**
+2. Download GlobalBoost Wallet for Windows, macOS or Linux from
+   [Releases](https://github.com/GlobalBoost/globalboost-wallet/releases), check it against
+   `SHA256SUMS.txt`, install and open it. Choose **Settings > Connection > Node on this computer**
    and **Save and connect**.
 3. Turn on **Settings > Privacy and Tor > Built-in Tor**.
 4. Create a wallet in **Wallets**, then **Back up wallet**.
@@ -50,7 +58,7 @@ The built-in **Help and guides** explain every screen in plain language.
 Requirements:
 
 * Node.js 20+ and npm
-* Rust 1.80+ (`rustup`)
+* Rust 1.94+ (`rustup`)
 * Tauri system dependencies:
   * **Linux (Debian/Ubuntu)**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`
   * **macOS**: Xcode Command Line Tools
@@ -91,6 +99,14 @@ npx tsc --noEmit         # type check
 Integration test against a real node, accessibility audit and screenshot tour:
 [`docs/TESTING.md`](docs/TESTING.md).
 
+### Continuous integration and releases
+
+Every pull request runs [CI](.github/workflows/ci.yml): formatting, Clippy and tests on
+Linux, Windows and macOS, a build with the minimum Rust version, the TypeScript tests,
+the axe-core accessibility audit and the full wallet flow against a real GlobalBoost Core
+node in regtest. Pushing a version tag builds installers for all three systems, with
+SHA-256 checksums, into a draft release. See [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Project layout
 
 ```
@@ -109,8 +125,9 @@ src/
   ui/              accessible components
   modules/         wallet, ordinals, paperwallet, studio, miner, settings, help
   styles/          design tokens, layout, print
-docs/              architecture, implementation plan, UI, testing, security
+docs/              architecture, implementation plan, UI, testing, security, releasing
 tools/             test vector generator, e2e scripts
+.github/           CI and release workflows
 ```
 
 ## Documentation
@@ -120,6 +137,7 @@ tools/             test vector generator, e2e scripts
 * [UI design and component breakdown](docs/UI_COMPONENTS.md)
 * [Testing](docs/TESTING.md)
 * [Security model](docs/SECURITY.md)
+* [Releasing](docs/RELEASING.md)
 
 ## Related GlobalBoost projects
 
