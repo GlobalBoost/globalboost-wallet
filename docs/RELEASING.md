@@ -79,7 +79,7 @@ and signatures, and copies them into `src-tauri/binaries/` as described in
 ## Keeping CI current
 
 * The regtest job builds GlobalBoost Core from the tag in `CORE_REF` (now `v25.1.0`) and caches
-  the binaries, so only the first run after a change pays the 10 minute build. Bump `CORE_REF`
+  the binaries, so only the first run after a change pays the few minutes the build takes. Bump `CORE_REF`
   to test a new Core release.
 * The minimum Rust version job reads `rust-version` from `Cargo.toml`. Raise it there when a
   dependency update needs a newer Rust.

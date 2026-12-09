@@ -136,6 +136,11 @@ jobs:
         with:
           path: core-bin
           key: globalboost-core-${{ env.CORE_REF }}-ubuntu-24.04-v1
+      # Needed to run the cached binaries as well as to build them.
+      - name: Install GlobalBoost Core libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libevent-dev libsqlite3-dev
       - name: Check out GlobalBoost Core ${{ env.CORE_REF }}
         if: steps.core-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
@@ -147,9 +152,8 @@ jobs:
       - name: Build globalboostd and globalboost-cli
         if: steps.core-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential libtool autotools-dev \
-            automake pkg-config bsdmainutils python3 libevent-dev libboost-dev libsqlite3-dev
+            automake pkg-config bsdmainutils python3 libboost-dev
           cd core-src
           ./autogen.sh
           ./configure --disable-tests --disable-bench --without-gui --disable-zmq --without-miniupnpc \
