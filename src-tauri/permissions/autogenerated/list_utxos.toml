@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-utxos"
+description = "Enables the list_utxos command without any pre-configured scope."
+commands.allow = ["list_utxos"]
+
+[[permission]]
+identifier = "deny-list-utxos"
+description = "Denies the list_utxos command without any pre-configured scope."
+commands.deny = ["list_utxos"]

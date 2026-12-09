@@ -1,0 +1,198 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api, on } from './api';
+import type * as T from './types';
+import type { Unit } from './format';
+
+export type Route =
+  | 'dashboard' | 'send' | 'receive' | 'coins' | 'history' | 'editor' | 'multisig' | 'wallets'
+  | 'ordinals' | 'paper' | 'studio' | 'miner' | 'settings' | 'help';
+
+export interface Toast {
+  id: number;
+  kind: 'success' | 'error' | 'info';
+  message: string;
+}
+
+interface Ctx {
+  info: T.AppInfo | null;
+  settings: T.Settings | null;
+  saveSettings: (s: T.Settings) => Promise<void>;
+  setAppearance: (patch: Partial<T.Settings['appearance']>) => Promise<void>;
+  node: T.NodeStatus | null;
+  refreshNode: () => Promise<void>;
+  wallet: T.WalletOverview | null;
+  refreshWallet: () => Promise<void>;
+  tor: T.TorStatus | null;
+  setTor: (t: T.TorStatus) => void;
+  route: Route;
+  navigate: (r: Route, opts?: { helpTopic?: string }) => void;
+  helpTopic: string | null;
+  toasts: Toast[];
+  toast: (kind: Toast['kind'], message: string) => void;
+  dismissToast: (id: number) => void;
+  unit: Unit;
+  /** Ask for the wallet password when needed. Resolves true once unlocked. */
+  requestUnlock: () => Promise<boolean>;
+  unlockPrompt: { resolve: (ok: boolean) => void } | null;
+  /** Open the transaction editor with a PSBT. */
+  editorPsbt: T.PsbtView | null;
+  openEditor: (v: T.PsbtView | null) => void;
+  dataVersion: number;
+  bumpData: () => void;
+}
+
+const AppContext = createContext<Ctx | null>(null);
+
+export function useApp(): Ctx {
+  const c = useContext(AppContext);
+  if (!c) throw new Error('useApp outside provider');
+  return c;
+}
+
+/** Apply appearance settings to <html>: theme, contrast, motion, font size and zoom. */
+export function applyAppearance(a: T.Settings['appearance']) {
+  const root = document.documentElement;
+  root.dataset.theme = a.theme;
+  root.dataset.contrast = a.high_contrast ? 'high' : 'normal';
+  root.dataset.motion = a.reduce_motion ? 'reduce' : 'full';
+  root.style.setProperty('--font-scale', String(a.font_scale));
+  (root.style as CSSStyleDeclaration & { zoom?: string }).zoom = a.ui_scale === 1 ? '' : String(a.ui_scale);
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [info, setInfo] = useState<T.AppInfo | null>(null);
+  const [settings, setSettingsState] = useState<T.Settings | null>(null);
+  // Latest settings, readable synchronously (avoids stale closures on quick repeated clicks).
+  const settingsRef = useRef<T.Settings | null>(null);
+  const setSettings = useCallback((s: T.Settings) => {
+    settingsRef.current = s;
+    setSettingsState(s);
+  }, []);
+  const [node, setNode] = useState<T.NodeStatus | null>(null);
+  const [wallet, setWallet] = useState<T.WalletOverview | null>(null);
+  const [tor, setTor] = useState<T.TorStatus | null>(null);
+  const [route, setRoute] = useState<Route>('dashboard');
+  const [helpTopic, setHelpTopic] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [unlockPrompt, setUnlockPrompt] = useState<Ctx['unlockPrompt']>(null);
+  const [editorPsbt, setEditorPsbt] = useState<T.PsbtView | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
+  const toastId = useRef(1);
+
+  const toast = useCallback((kind: Toast['kind'], message: string) => {
+    const id = toastId.current++;
+    setToasts((t) => [...t.slice(-3), { id, kind, message }]);
+    // Errors stay until dismissed; others go away after a while (long enough to read).
+    if (kind !== 'error') setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 9000);
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  const refreshNode = useCallback(async () => {
+    try {
+      setNode(await api.nodeStatus());
+    } catch (e) {
+      setNode(null);
+      void e;
+    }
+  }, []);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      setWallet(await api.walletOverview());
+    } catch {
+      setWallet(null);
+    }
+  }, []);
+
+  const saveSettings = useCallback(async (s: T.Settings) => {
+    const saved = await api.saveSettings(s);
+    setSettings(saved);
+    applyAppearance(saved.appearance);
+  }, [setSettings]);
+
+  const setAppearance = useCallback(
+    async (patch: Partial<T.Settings['appearance']>) => {
+      const cur = settingsRef.current;
+      if (!cur) return;
+      const next = { ...cur, appearance: { ...cur.appearance, ...patch } };
+      applyAppearance(next.appearance);
+      setSettings(next);
+      await api.saveSettings(next).catch(() => undefined);
+    },
+    [setSettings],
+  );
+
+  const navigate = useCallback((r: Route, opts?: { helpTopic?: string }) => {
+    setRoute(r);
+    setHelpTopic(opts?.helpTopic ?? null);
+    // Move focus to the page heading so screen readers announce the new page.
+    requestAnimationFrame(() => document.getElementById('page-title')?.focus());
+  }, []);
+
+  const requestUnlock = useCallback(() => new Promise<boolean>((resolve) => setUnlockPrompt({ resolve: (ok) => { setUnlockPrompt(null); resolve(ok); } })), []);
+
+  const openEditor = useCallback((v: T.PsbtView | null) => {
+    setEditorPsbt(v);
+    navigate('editor');
+  }, [navigate]);
+
+  // Start-up: settings, appearance, node connection, Tor.
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      try {
+        const [i, s] = await Promise.all([api.appInfo(), api.getSettings()]);
+        if (stop) return;
+        setInfo(i);
+        setSettings(s);
+        applyAppearance(s.appearance);
+        setTor(await api.torStatus());
+        if (s.tor.mode !== 'off') {
+          api.torApply().then(setTor).catch((e) => toast('error', e.message));
+        }
+        await api.connectNode().then(setNode).catch(async () => setNode(await api.nodeStatus().catch(() => null)));
+        refreshWallet();
+      } catch (e) {
+        toast('error', (e as T.AppError).message ?? String(e));
+      }
+    })();
+    const unsub = on<T.TorStatus>('tor-status', (t) => setTor(t));
+    return () => {
+      stop = true;
+      unsub.then((u) => u());
+    };
+  }, [refreshWallet, toast, setSettings]);
+
+  // Keep node and wallet status fresh without blocking the UI.
+  useEffect(() => {
+    const t = setInterval(() => {
+      refreshNode();
+      refreshWallet();
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [refreshNode, refreshWallet]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, setTor,
+      route, navigate, helpTopic, toasts, toast, dismissToast, unit: settings?.appearance.unit ?? 'BSTY',
+      requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, bumpData: () => setDataVersion((v) => v + 1),
+    }),
+    [info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, route, navigate, helpTopic, toasts, toast, dismissToast, requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion],
+  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+/** Run a backend call that may need the wallet unlocked; asks for the password and retries once. */
+export async function withUnlock<R>(ctx: Pick<Ctx, 'requestUnlock'>, fn: () => Promise<R>): Promise<R> {
+  try {
+    return await fn();
+  } catch (e) {
+    const err = e as T.AppError;
+    if (err.code === 'rpc_-13') {
+      const ok = await ctx.requestUnlock();
+      if (ok) return fn();
+    }
+    throw e;
+  }
+}

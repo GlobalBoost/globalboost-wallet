@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ord-transfers"
+description = "Enables the ord_transfers command without any pre-configured scope."
+commands.allow = ["ord_transfers"]
+
+[[permission]]
+identifier = "deny-ord-transfers"
+description = "Denies the ord_transfers command without any pre-configured scope."
+commands.deny = ["ord_transfers"]

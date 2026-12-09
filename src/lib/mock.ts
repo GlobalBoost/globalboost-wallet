@@ -1,0 +1,328 @@
+// Pretend backend for `npm run dev:mock`, screenshots and UI tests. Never used by the
+// desktop app. Data is generated locally and is clearly fictional.
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex } from '@noble/hashes/utils';
+import { encodeSegwit, hash160, encodeBase58Address } from './bsty/address';
+import { PARAMS } from './bsty/params';
+import type * as T from './types';
+import { INSCRIPTION_IDS } from './mockContent';
+export { mockContent } from './mockContent';
+
+const P = PARAMS.mainnet;
+const h = (s: string) => sha256(new TextEncoder().encode(s));
+const txid = (s: string) => bytesToHex(h('tx' + s));
+const addr = (kind: 'legacy' | 'bech32' | 'bech32m', seed: string) => {
+  const d = h(seed);
+  if (kind === 'legacy') return encodeBase58Address(P.p2pkh, hash160(d));
+  if (kind === 'bech32') return encodeSegwit(P.hrp, 0, hash160(d));
+  return encodeSegwit(P.hrp, 1, d);
+};
+const COIN = 100_000_000;
+const now = Math.floor(Date.now() / 1000);
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+const listeners = new Map<string, Set<(p: unknown) => void>>();
+function emit(event: string, payload: unknown) {
+  listeners.get(event)?.forEach((cb) => cb(payload));
+}
+
+export async function listen(event: string, cb: (p: unknown) => void) {
+  if (!listeners.has(event)) listeners.set(event, new Set());
+  listeners.get(event)!.add(cb);
+  return () => listeners.get(event)?.delete(cb);
+}
+
+let settings: T.Settings = {
+  version: 1,
+  first_run_done: true,
+  node: { backend: 'local_node', network: 'mainnet', datadir: '', url: '', rpc_user: '', rpc_password: '', prune_mib: 0, wallet: 'Everyday' },
+  tor: { mode: 'builtin', external_proxy: '127.0.0.1:9050' },
+  appearance: { theme: 'dark', font_scale: 1, ui_scale: 1, high_contrast: false, reduce_motion: false, advanced_mode: false, unit: 'BSTY' },
+  ordinals: { enabled: true, server_url: 'https://ordpool.globalboost.ai', protect_inscriptions: true },
+  ai: { scope: 'this_computer', default_endpoint: 'http://localhost:11434/v1', default_model: 'globalboost-1', web_search: false, searxng_url: '' },
+  miner: { threads: 4, pool_url: '', pool_user: '', pool_password: 'x', cpu_priority: 0 },
+};
+
+
+let utxos: T.Utxo[] = [
+  { label: 'Salary, November', amount: 4_250 * COIN, conf: 312, kind: 'bech32', seed: 'u1' },
+  { label: 'Mining payout', amount: 3_470_000_000 + 12_345_678, conf: 1450, kind: 'bech32', seed: 'u2' },
+  { label: 'From Emme', amount: 1_500 * COIN, conf: 52, kind: 'bech32m', seed: 'u3' },
+  { label: null, amount: 2_712.55 * COIN, conf: 6, kind: 'legacy', seed: 'u4' },
+  { label: 'Change', amount: 873.1289 * COIN, conf: 2, kind: 'bech32', seed: 'u5' },
+  { label: 'Inscription #2041', amount: 10_000, conf: 880, kind: 'bech32m', seed: 'u6', insc: [INSCRIPTION_IDS[0]] },
+  { label: 'Inscription #2188', amount: 10_000, conf: 701, kind: 'bech32m', seed: 'u7', insc: [INSCRIPTION_IDS[3]] },
+  { label: 'Paper wallet (2019)', amount: 125 * COIN, conf: 9800, kind: 'legacy', seed: 'u8' },
+  { label: null, amount: 0.5 * COIN, conf: 0, kind: 'bech32', seed: 'u9' },
+].map((u, i) => {
+  const id = txid(u.seed);
+  const a = addr(u.kind as 'legacy', u.seed);
+  return {
+    outpoint: `${id}:${i % 3}`,
+    txid: id,
+    vout: i % 3,
+    address: a,
+    address_kind: u.kind === 'legacy' ? 'Legacy (P2PKH)' : u.kind === 'bech32' ? 'Native SegWit (P2WPKH)' : 'Taproot (P2TR)',
+    address_label: null,
+    label: u.label,
+    amount: Math.round(u.amount),
+    confirmations: u.conf,
+    frozen: !!u.insc,
+    spendable: true,
+    safe: u.conf > 0,
+    inscriptions: u.insc ?? [],
+  };
+});
+
+let txs: T.Tx[] = [
+  { cat: 'receive', amt: 1500 * COIN, label: 'From Emme', days: 0.4, conf: 52 },
+  { cat: 'send', amt: -250 * COIN, label: 'Blockchain Week venue deposit', days: 1.2, conf: 140 },
+  { cat: 'receive', amt: 4250 * COIN, label: 'Salary, November', days: 2.1, conf: 312 },
+  { cat: 'generate', amt: 50 * COIN, label: 'Solo mining reward', days: 6, conf: 860 },
+  { cat: 'send', amt: -12.5 * COIN, label: 'Coffee with the team', days: 8, conf: 1150 },
+  { cat: 'receive', amt: 34.7 * COIN, label: 'Mining pool payout', days: 10, conf: 1450 },
+  { cat: 'self', amt: 0, label: 'Consolidation', days: 21, conf: 3000 },
+].map((t, i) => ({
+  txid: txid('h' + i),
+  amount: Math.round(t.amt),
+  fee: t.cat === 'send' || t.cat === 'self' ? -2240 : null,
+  confirmations: t.conf,
+  time: now - Math.round(t.days * 86400),
+  height: 470_000 - t.conf,
+  category: t.cat,
+  address: addr('bech32', 'h' + i),
+  label: t.label,
+  replaceable: false,
+  abandoned: false,
+}));
+
+let locked = true;
+let pool: T.PoolSnapshot = {
+  running: false, started_at: null, exit_code: null, threads: 4,
+  stats: { connected: false, pool_url: null, user: null, code_path: null, sha256: null, hashrate: 0, hashrate_15m: null, accepted: 0, submitted: 0, stale: 0, efficiency: null, block_candidates: 0, last_error: null, height: null },
+  log_tail: [],
+};
+let solo: T.InternalMiner = {
+  generate: false, genproclimit: 0, hashespersec: 0, state: 'stopped', address: '', blocksfound: 1, blocksstale: 0,
+  lastblockheight: 469_140, lastblocktime: now - 6 * 86400, totalhashes: 0, codepath: 'avx2', sha256: 'SHA-NI', uptime: 0,
+};
+let soloTimer: ReturnType<typeof setInterval> | null = null;
+let tor: T.TorStatus = { mode: 'builtin', state: 'ready', proxy_url: 'socks5h://127.0.0.1:49152' };
+
+function overview(): T.WalletOverview {
+  const conf = utxos.filter((u) => u.confirmations > 0 && !u.frozen);
+  return {
+    name: settings.node.wallet || 'Everyday',
+    spendable: conf.reduce((a, u) => a + u.amount, 0),
+    pending: utxos.filter((u) => u.confirmations === 0).reduce((a, u) => a + u.amount, 0),
+    immature: 50 * COIN,
+    watch_only_total: null,
+    encrypted: true,
+    locked,
+    unlocked_until: locked ? 0 : now + 300,
+    watch_only: false,
+    external_signer: false,
+    descriptors: true,
+    tx_count: txs.length,
+    frozen_count: utxos.filter((u) => u.frozen).length,
+    inscription_count: 2,
+  };
+}
+
+const inscriptionCards = (): T.InscriptionCard[] =>
+  INSCRIPTION_IDS.map((id, i) => ({
+    id,
+    number: [2041, 2112, 2150, 2188, 2203][i],
+    contentType: ['image/svg+xml', 'text/plain;charset=utf-8', 'text/html;charset=utf-8', 'image/svg+xml', 'application/json'][i],
+    kind: (['svg', 'text', 'html', 'svg', 'json'] as const)[i],
+    contentLength: [1840, 212, 2400, 1320, 180][i],
+    genesisHeight: 452_100 + i * 1500,
+    genesisTime: now - (40 - i * 6) * 86400,
+    location: `${txid('loc' + i)}:0:0`,
+    outputValue: 10_000,
+    address: i === 0 || i === 3 ? utxos[i === 0 ? 5 : 6].address : addr('bech32m', 'other' + i),
+  }));
+
+function demoPsbt(req: T.SendRequest | null, signed: boolean): T.PsbtView {
+  const recipients = req?.recipients ?? [{ address: addr('bech32', 'r1'), amount_sats: 100 * COIN, subtract_fee: false }];
+  const inputs = (req && req.inputs.length ? utxos.filter((u) => req.inputs.includes(u.outpoint)) : [utxos[0]]).map((u) => ({
+    outpoint: u.outpoint, amount: u.amount, address: u.address, mine: true, signed, label: u.label, inscriptions: u.inscriptions,
+  }));
+  const vsize = 11 + inputs.length * 68 + (recipients.length + 1) * 31;
+  const rate = req?.fee_rate ?? 2;
+  const fee = Math.ceil(vsize * rate);
+  const totalIn = inputs.reduce((a, i) => a + (i.amount ?? 0), 0);
+  const totalOut = recipients.reduce((a, r) => a + r.amount_sats, 0);
+  const outputs: T.PsbtOutput[] = recipients.map((r, k) => ({
+    index: k, address: r.address, script_type: 'witness_v0_keyhash', amount: r.subtract_fee ? r.amount_sats - fee : r.amount_sats, mine: false, change: false, label: r.label ?? null,
+  }));
+  const change = totalIn - totalOut - (recipients.some((r) => r.subtract_fee) ? 0 : fee);
+  if (change > 546) outputs.push({ index: outputs.length, address: addr('bech32', 'change'), script_type: 'witness_v0_keyhash', amount: change, mine: true, change: true, label: 'Change' });
+  const warnings: T.Warning[] = [];
+  if (change < 0) warnings.push({ level: 'danger', message: 'The selected coins do not cover the amount and fee.' });
+  return {
+    psbt: 'cHNidP8BAH0CAAAAAc' + bytesToHex(h(JSON.stringify(req) + signed)).slice(0, 40) + '==',
+    txid: txid(JSON.stringify(req)), inputs, outputs, fee, vsize, fee_rate: rate, complete: signed,
+    next: signed ? 'extractor' : 'signer', signed_inputs: signed ? inputs.length : 0, replaceable: true, locktime: 0,
+    inscription_flows: [], warnings, sending_total: totalOut,
+  };
+}
+
+let lastPsbt: { req: T.SendRequest | null; view: T.PsbtView } | null = null;
+
+const handlers: Record<string, (a: any) => unknown> = {
+  app_info: () => ({ version: '0.1.0', tor_embedded: true, platform: 'linux', cpus: 8, miner_bundled: true, node_bundled: true }),
+  get_settings: () => structuredClone(settings),
+  save_settings: (a) => (settings = structuredClone(a.settings)),
+  log_tail: () => '2026-12-09T15:02:11Z INFO GlobalBoost Wallet 0.1.0 starting\n2026-12-09T15:02:12Z INFO Tor bootstrapped (100%)\n2026-12-09T15:02:13Z INFO connected to GlobalBoost Core 25.1.0',
+  connect_node: () => handlers.node_status({}),
+  node_status: () => ({ connected: true, backend: settings.node.backend, network: 'mainnet', blocks: 470_312, headers: 470_312, progress: 0.99999, syncing: false, peers: 9, version: 'GlobalBoost:25.1.0', onion_peers: true, pruned: false, via_tor: settings.tor.mode !== 'off', warnings: [], error: null, wallet: settings.node.wallet }),
+  detect_local_node: () => ({ datadir: '/home/you/.globalboost', datadir_exists: true, cookie_found: true, conf_found: true, rpc_port: 8225 }),
+  list_wallets: () => ({ loaded: ['Everyday'], on_disk: ['Everyday', 'Family vault (2 of 3)', 'Mining'], current: settings.node.wallet }),
+  open_wallet: (a) => { settings.node.wallet = a.name; return overview(); },
+  create_wallet: (a) => { settings.node.wallet = a.req.name; return overview(); },
+  wallet_overview: () => overview(),
+  list_utxos: () => structuredClone(utxos),
+  set_utxo_frozen: (a) => { utxos = utxos.map((u) => (a.outpoints.includes(u.outpoint) ? { ...u, frozen: a.frozen } : u)); },
+  list_transactions: () => structuredClone(txs),
+  new_address: (a) => {
+    const kind = a.kind as string;
+    const address = addr(kind === 'legacy' ? 'legacy' : kind === 'bech32m' ? 'bech32m' : 'bech32', 'new' + Math.random());
+    const isBech = address.startsWith('gb1');
+    const q = new URLSearchParams();
+    if (a.amountSats) q.set('amount', String(a.amountSats / COIN));
+    if (a.label) q.set('label', a.label);
+    const qs = q.toString();
+    return { address, uri: `globalboost:${isBech ? address.toUpperCase() : address}${qs ? '?' + qs : ''}`, kind: kind === 'legacy' ? 'Legacy (P2PKH)' : kind === 'bech32m' ? 'Taproot (P2TR)' : 'Native SegWit (P2WPKH)' };
+  },
+  set_address_label: () => undefined,
+  check_address: (a) => {
+    try {
+      // Validation runs in the UI with the same rules; mirror it here.
+      return { valid: /^(Y|X|gb1|y)/.test(a.address.trim()), kind: a.address.startsWith('gb1p') ? 'Taproot (P2TR)' : a.address.startsWith('gb1') ? 'Native SegWit (P2WPKH)' : 'Legacy (P2PKH)', mine: utxos.some((u) => u.address === a.address.trim()), message: null };
+    } catch {
+      return { valid: false, kind: null, mine: false, message: 'Invalid address' };
+    }
+  },
+  unlock_wallet: (a) => { if (a.passphrase.length < 4) throw { code: 'rpc_-14', message: 'That wallet password is not correct.' }; locked = false; },
+  lock_wallet: () => { locked = true; },
+  encrypt_wallet: () => undefined,
+  backup_wallet: () => undefined,
+  import_paper_wallet: () => ({ address: addr('legacy', 'paper'), legacy_format: false, rescanning: true }),
+  estimate_fees: () => ({ fast: 4, normal: 2, slow: 1, source: 'Your node' }),
+  create_psbt: (a) => { const view = demoPsbt(a.req, false); lastPsbt = { req: a.req, view }; return view; },
+  analyze_psbt: () => lastPsbt?.view ?? demoPsbt(null, false),
+  update_psbt: () => lastPsbt?.view ?? demoPsbt(null, false),
+  sign_psbt: () => {
+    if (locked) throw { code: 'rpc_-13', message: 'Your wallet is locked. Enter your wallet password to continue.' };
+    const view = demoPsbt(lastPsbt?.req ?? null, true);
+    lastPsbt = { req: lastPsbt?.req ?? null, view };
+    return view;
+  },
+  combine_psbts: () => demoPsbt(null, true),
+  broadcast_psbt: (a) => {
+    const v = lastPsbt?.view;
+    const id = v?.txid ?? txid('b' + Date.now());
+    txs = [{ txid: id, amount: -(v?.sending_total ?? 0) - (v?.fee ?? 0), fee: -(v?.fee ?? 0), confirmations: 0, time: Math.floor(Date.now() / 1000), height: null, category: 'send', address: v?.outputs[0]?.address ?? null, label: a.label ?? null, replaceable: true, abandoned: false }, ...txs];
+    return { txid: id };
+  },
+  bump_fee: () => demoPsbt(null, false),
+  multisig_preview: (a) => ({
+    receive_descriptor: `wsh(sortedmulti(${a.spec.threshold},${a.spec.cosigners.map((c: T.Cosigner) => `[${c.fingerprint}/48h/0h/0h/2h]${c.xpub.slice(0, 16)}.../0/*`).join(',')}))#8f3kq2xw`,
+    change_descriptor: `wsh(sortedmulti(${a.spec.threshold},...)/1/*)#tq4m9zcc`,
+    first_addresses: [0, 1, 2, 3, 4].map((i) => encodeSegwit(P.hrp, 0, h('ms' + i))),
+    config_file: `# GlobalBoost (BSTY) multisig set-up file\nName: ${a.spec.name}\nPolicy: ${a.spec.threshold} of ${a.spec.cosigners.length}\nFormat: P2WSH\n` + a.spec.cosigners.map((c: T.Cosigner) => `\nDerivation: m/48'/0'/0'/2'\n${c.fingerprint.toUpperCase()}: ${c.xpub}`).join('\n'),
+  }),
+  create_multisig_wallet: (a) => { settings.node.wallet = a.spec.name; return handlers.multisig_preview(a); },
+  set_label: (a) => {
+    if (a.kind === 'output') utxos = utxos.map((u) => (u.outpoint === a.reference ? { ...u, label: a.label || null } : u));
+    if (a.kind === 'tx') txs = txs.map((t) => (t.txid === a.reference ? { ...t, label: a.label || null } : t));
+  },
+  export_labels: () => utxos.filter((u) => u.label).map((u) => JSON.stringify({ type: 'output', ref: u.outpoint, label: u.label })).join('\n') + '\n',
+  import_labels: () => ({ imported: 12, skipped: 0 }),
+  tor_status: () => tor,
+  tor_apply: async () => {
+    if (settings.tor.mode === 'off') { tor = { mode: 'off', state: 'off', proxy_url: null }; emit('tor-status', tor); return tor; }
+    for (const p of [0.1, 0.45, 0.8]) { tor = { mode: settings.tor.mode, state: 'starting', progress: p, message: 'Loading Tor directory', proxy_url: null }; emit('tor-status', tor); await wait(300); }
+    tor = { mode: settings.tor.mode, state: 'ready', proxy_url: 'socks5h://127.0.0.1:49152' }; emit('tor-status', tor); return tor;
+  },
+  miner_status: () => ({
+    cpus: 8, solo_supported: true, solo: structuredClone(solo), network_hashrate: 184_000, difficulty: 0.0421, height: 470_312,
+    expected_block_secs: solo.hashespersec > 0 ? (600 * 184_000) / solo.hashespersec : null, pool: structuredClone(pool), pool_binary_found: true,
+  }),
+  solo_start: (a) => {
+    solo = { ...solo, generate: true, genproclimit: a.threads, state: 'mining', address: a.address ?? addr('bech32', 'mine'), uptime: 0 };
+    if (soloTimer) clearInterval(soloTimer);
+    soloTimer = setInterval(() => { solo.uptime += 1; solo.hashespersec = 1050 * solo.genproclimit * (0.95 + Math.random() * 0.1); solo.totalhashes += Math.round(solo.hashespersec); }, 1000);
+  },
+  solo_stop: () => { if (soloTimer) clearInterval(soloTimer); solo = { ...solo, generate: false, genproclimit: 0, hashespersec: 0, state: 'stopped' }; },
+  pool_start: (a) => {
+    pool = { ...pool, running: true, started_at: now, threads: a.config.threads, stats: { ...pool.stats, connected: true, pool_url: a.config.url, user: a.config.user, code_path: 'avx2', sha256: 'SHA-NI', hashrate: 1040 * a.config.threads, accepted: 0, submitted: 0 } };
+    pool.log_tail = [`[${new Date().toLocaleTimeString()}] Hash code path: avx2, SHA-256: SHA-NI, self-test passed`, `[${new Date().toLocaleTimeString()}] Connected to ${a.config.url}`, `[${new Date().toLocaleTimeString()}] Authorized as ${a.config.user}`];
+    return pool;
+  },
+  pool_stop: () => { pool = { ...pool, running: false, stats: { ...pool.stats, connected: false } }; return pool; },
+  ord_inscriptions: (a) => ({ total: 5, page: a.page, limit: 48, inscriptions: inscriptionCards() }),
+  ord_inscription: (a) => {
+    const c = inscriptionCards().find((x) => x.id === a.id) ?? inscriptionCards()[0];
+    return {
+      id: c.id, number: c.number, contentType: c.contentType, contentLength: c.contentLength, kind: c.kind, contentAvailable: true,
+      genesis: { txid: c.id.slice(0, 64), height: c.genesisHeight, time: c.genesisTime, fee: 4120 },
+      location: { txid: c.location!.split(':')[0], vout: 0, offset: 0, satpoint: c.location! }, lost: false, address: c.address ?? null,
+      outputValue: 10_000, sat: 23_512_000_000_000 + c.number, satInfo: { rarity: 'common', name: 'bstyxqzk' }, metaprotocol: null,
+      parents: [], children: [], transferCount: 2, confirmations: 470_312 - (c.genesisHeight ?? 0), previous: null, next: null,
+    };
+  },
+  ord_transfers: (a) => [
+    { kind: 'genesis', txid: a.id.slice(0, 64), height: 452_100, time: now - 40 * 86400, satpoint: `${a.id.slice(0, 64)}:0:0`, address: addr('bech32m', 'creator'), value: 10_000, lost: false },
+    { kind: 'transfer', txid: txid('t1'), height: 460_120, time: now - 20 * 86400, satpoint: `${txid('t1')}:0:0`, address: addr('bech32m', 'mid'), value: 10_000, lost: false },
+  ],
+  ord_mempool: () => ({
+    summary: {
+      count: 37, vsize: 18_402, totalFees: 61_200, minFeeRate: 1,
+      projectedBlocks: [{ index: 0, txCount: 37, vsize: 18_402, totalFees: 61_200, medianFee: 2.1, feeRange: [1, 1.5, 2, 3, 6, 12] }],
+      recommended: { fastestFee: 4, halfHourFee: 2, hourFee: 1, economyFee: 1, minimumFee: 1 }, updatedAt: Date.now(),
+    },
+    recent: Array.from({ length: 8 }, (_, i) => ({ txid: txid('m' + i + Math.floor(Date.now() / 5000)), vsize: 141 + i * 37, fee: 300 + i * 140, feeRate: 2 + (i % 3), time: Math.floor(Date.now() / 1000) - i * 7, value: (i + 1) * 12.5 * COIN, inscriptions: i === 2 ? 1 : 0 })),
+    server: settings.ordinals.server_url,
+  }),
+  ord_wallet_inscriptions: () => ({ inscriptions: inscriptionCards().filter((_, i) => i === 0 || i === 3), protected_now: 0, addresses_checked: 9 }),
+  ord_plan_transfer: (a) => ({
+    inputs: [{ txid: utxos[5].txid, vout: utxos[5].vout, value: 10_000, kind: 'p2tr', inscribed: true }, { txid: utxos[4].txid, vout: utxos[4].vout, value: utxos[4].amount, kind: 'p2wpkh', inscribed: false }],
+    outputs: [{ address: a.recipient, value: 10_000, role: 'recipient' }, { address: addr('bech32m', 'chg'), value: utxos[4].amount - Math.ceil(232 * a.feeRate), role: 'change' }],
+    fee: Math.ceil(232 * a.feeRate), vsize: 232, recipient_index: 0,
+  }),
+  ord_build_transfer: (a) => ({
+    ...demoPsbt(null, false),
+    inputs: a.plan.inputs.map((i: T.TransferPlan['inputs'][0], k: number) => ({ outpoint: `${i.txid}:${i.vout}`, amount: i.value, address: utxos[5 - k].address, mine: true, signed: false, label: k === 0 ? 'Inscription #2041' : 'Change', inscriptions: k === 0 ? [INSCRIPTION_IDS[0]] : [] })),
+    outputs: a.plan.outputs.map((o: T.TransferPlan['outputs'][0], k: number) => ({ index: k, address: o.address, script_type: 'witness_v1_taproot', amount: o.value, mine: o.role !== 'recipient', change: o.role === 'change', label: null })),
+    fee: a.plan.fee, vsize: a.plan.vsize, fee_rate: a.plan.fee / a.plan.vsize,
+    inscription_flows: [{ inscription_id: INSCRIPTION_IDS[0], from_input: 0, to: 'output', output_index: 0, to_own_wallet: false }],
+    warnings: [{ level: 'caution', message: `Inscription ${INSCRIPTION_IDS[0].slice(0, 8)}... will be sent to output #0.` }],
+  }),
+  ai_discover: () => [{ name: 'Ollama', base_url: 'http://localhost:11434/v1', models: ['globalboost-1', 'llama3.2:3b', 'qwen2.5:7b'] }],
+  ai_models: () => ['globalboost-1', 'llama3.2:3b', 'qwen2.5:7b'],
+  ai_chat: async (a) => {
+    const reply = `This is the demo backend, so no model ran. In the desktop app your message goes only to ${a.baseUrl} on this computer, and the reply streams in here word by word.`;
+    let out = '';
+    for (const w of reply.split(/(?<= )/)) {
+      if (cancelled.has(a.jobId)) break;
+      out += w;
+      emit('ai-delta', { job_id: a.jobId, delta: w });
+      await wait(35);
+    }
+    return { content: out, cancelled: cancelled.has(a.jobId), elapsed_ms: 900 };
+  },
+  ai_cancel: (a) => { cancelled.add(a.jobId); },
+  open_studio_window: () => undefined,
+  read_text_file: () => '',
+  write_text_file: () => undefined,
+};
+const cancelled = new Set<string>();
+
+export async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  await wait(cmd.startsWith('ai_') ? 0 : 120);
+  const fn = handlers[cmd];
+  if (!fn) throw { code: 'mock', message: `Mock backend has no '${cmd}'.` };
+  return fn(args);
+}

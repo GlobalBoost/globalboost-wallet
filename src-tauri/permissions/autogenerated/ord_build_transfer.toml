@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ord-build-transfer"
+description = "Enables the ord_build_transfer command without any pre-configured scope."
+commands.allow = ["ord_build_transfer"]
+
+[[permission]]
+identifier = "deny-ord-build-transfer"
+description = "Denies the ord_build_transfer command without any pre-configured scope."
+commands.deny = ["ord_build_transfer"]

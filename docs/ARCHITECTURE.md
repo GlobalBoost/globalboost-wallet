@@ -1,0 +1,210 @@
+# GlobalBoost Wallet: architecture
+
+This document explains how the wallet is built and why. It is written for developers
+joining the project and for reviewers checking its security.
+
+## 1. Goals
+
+1. A desktop wallet for GlobalBoost (BSTY) on Windows, macOS and Linux that people can
+   trust with real money: keys stay under the user's control, every transaction is
+   reviewed before signing, and nothing talks to the internet unless it must.
+2. Sparrow-class features: coin control, labels, PSBT editing, multisig, hardware wallets,
+   built-in Tor.
+3. GlobalBoost-specific tools as first-class modules: Ordinals (Ordpool GlobalBoost),
+   the BSTY Paper Wallet, GlobalBoost Private AI Studio and the yescrypt miner.
+4. Comfortable for older users: dark by default, large type, high contrast, keyboard
+   and screen-reader friendly.
+5. Modules that can be maintained independently, under the MIT license.
+
+## 2. Technology choices
+
+| Layer | Choice | Why |
+|---|---|---|
+| Shell | **Tauri 2** | Small installers (10 to 20 MB instead of 150 MB+ for Electron), the operating system's own web view, and a Rust backend. Capability files decide which window may call which command, and the web page itself never gets Node.js or file system access. |
+| Backend | **Rust** (workspace of small crates) | Memory safety for code that handles keys, amounts and network input; a native Tor client (Arti); easy cross-compilation; strong test tooling. |
+| UI | **React 19 + TypeScript + Vite** | Large talent pool, fast iteration, good accessibility tooling (axe, Testing Library). No UI framework: a small set of accessible components keeps the look consistent and the bundle small. |
+| Crypto in the UI | **@noble/curves, @noble/hashes, @noble/ciphers, @scure/base** | Audited, dependency-free, MIT. Used only by the offline paper wallet and for instant address validation. |
+| Tor | **Arti** (`arti-client`), the Tor Project's Rust implementation | No separate tor binary to ship or update; started and stopped by the app. |
+| Font | **Atkinson Hyperlegible** (SIL OFL) | Designed by the Braille Institute for low-vision readers; clearly different `I l 1` and `O 0`. Bundled, so no font is fetched online. |
+
+**Why not Qt or JavaFX?** GlobalBoost Core's Qt GUI already exists; a second Qt app would
+duplicate its build complexity without making accessibility or design iteration easier.
+JavaFX (Sparrow's choice) adds a JVM runtime (~60 MB) and ships Tor as a separate binary.
+Electron would work, but every window would carry a full Chromium and Node.js, and the
+renderer/main split is easier to get wrong for a wallet.
+
+## 3. The big picture
+
+```
+┌──────────────────────────── GlobalBoost Wallet (one process) ────────────────────────────┐
+│                                                                                           │
+│  Main window (web view, React)                Studio window (web view)                    │
+│  ┌──────────────────────────────┐             ┌───────────────────────────┐               │
+│  │ Wallet · Coins · Editor      │             │ GlobalBoost Studio        │               │
+│  │ Multisig · Ordinals viewer   │             │ (bundled single file)     │               │
+│  │ Paper wallet (offline crypto)│             │ CSP: loopback only        │               │
+│  │ AI panel · Miner · Settings  │             │ capability: no commands   │               │
+│  └──────────────┬───────────────┘             └─────────────┬─────────────┘               │
+│      CSP: connect-src ipc: + ordcontent:                    │ fetch → localhost:11434 etc │
+│                 │ IPC (Tauri commands, allow-list per window)                             │
+│  ┌──────────────▼──────────────────────────────────────────────────────────────────────┐  │
+│  │ src-tauri: commands, settings, labels (BIP-329), custom schemes ordcontent:// studio:// │
+│  ├────────────┬────────────┬─────────────┬──────────────┬──────────────┬───────────────┤  │
+│  │ bsty-chain │ bsty-rpc   │ bsty-tor    │ bsty-ordinals│ bsty-miner   │ bsty-ai       │  │
+│  │ params,    │ JSON-RPC   │ Arti +      │ Ordpool API, │ bsty-miner   │ loopback-only │  │
+│  │ addresses, │ client     │ SOCKS5      │ sat-flow,    │ supervisor,  │ model relay   │  │
+│  │ amounts    │            │ bridge      │ transfers    │ log parser   │ (SSE stream)  │  │
+│  └────────────┴─────┬──────┴──────┬──────┴──────┬───────┴──────┬───────┴───────────────┘  │
+└─────────────────────┼─────────────┼─────────────┼──────────────┼──────────────────────────┘
+                      │             │ Tor         │              │ child process
+         ┌────────────▼───┐   ┌─────▼──────┐ ┌────▼─────────┐ ┌──▼──────────┐ ┌────────────┐
+         │ GlobalBoost    │   │ Tor network│ │ Ordpool      │ │ bsty-miner  │ │ Ollama /   │
+         │ Core 25.1+     │   │            │ │ GlobalBoost  │ │ → stratum   │ │ LM Studio /│
+         │ (keys, wallet) │   └────────────┘ │ REST + WS    │ │   pool      │ │ llama.cpp  │
+         └────────────────┘                  └──────────────┘ └─────────────┘ └────────────┘
+```
+
+### Trust boundaries
+
+* **The web page is not trusted with the network.** Its Content-Security-Policy allows
+  connections only to Tauri IPC and the `ordcontent:` scheme. Every outside request is
+  made by Rust, which applies the Tor policy and input validation.
+* **Inscription content is untrusted.** It is served by the `ordcontent://` scheme
+  (only `/content/<id>` and ord's recursive `/r/...` paths, fetched from the chosen
+  Ordpool server) with its own strict CSP and `nosniff`. HTML inscriptions run only in
+  `<iframe sandbox="allow-scripts">` (an opaque origin with no access to the wallet);
+  SVG is shown as `<img>`, so its scripts never run; text is rendered as text.
+* **The Studio window is untrusted with the wallet.** It loads the bundled GlobalBoost
+  Studio from `studio://`, whose CSP allows only `localhost` model servers, and its
+  capability file grants no commands, so it cannot call wallet functions.
+* **GlobalBoost Core holds the keys.** The app never writes private keys to disk. Standard
+  wallets live encrypted in the node (`wallet.dat`, descriptor wallets); multisig and
+  hardware wallets are watch-only there and sign on devices.
+
+## 4. Crates
+
+| Crate | Responsibility | Notes |
+|---|---|---|
+| `bsty-chain` | Chain parameters, Base58Check and bech32/bech32m addresses (`Y…`/`X…`, `y…`, `gb1q…`, `gb1p…`), WIF incl. GlobalBoost-Y 0.16/0.17 formats, exact decimal amounts, `globalboost:` URIs, xpub/SLIP-132 normalisation | No I/O. Vectors generated by `tools/gen_vectors.py`. |
+| `bsty-rpc` | Async JSON-RPC client: cookie or user/password auth, `/wallet/<name>` routing, SOCKS proxy, typed replies (amounts → sats), friendly error messages | Amounts are sent as 8-decimal strings so they are exact. |
+| `bsty-tor` | SOCKS5 server (CONNECT, loopback only) in front of a pluggable connector; Arti connector behind the `embedded` feature; probe for external proxies | `socks5h` so DNS and `.onion` resolve inside Tor. |
+| `bsty-ordinals` | Ordpool GlobalBoost client, content proxy allow-list, ord FIFO sat-flow, inscription transfer planner | Transfers use explicit input/output order and are re-checked before signing. |
+| `bsty-miner` | Starts/stops `bsty-miner`, parses its status lines into stats | Solo mining uses the node's own `setgenerate` RPC. |
+| `bsty-ai` | Loopback/LAN guard, model discovery on the usual ports, streaming chat (SSE), opt-in SearxNG search | Never uses a proxy for local traffic. |
+| `src-tauri` | Commands, settings, BIP-329 labels, custom schemes, window capabilities | Every command validates its input. |
+
+## 5. GlobalBoost chain parameters
+
+Taken from GlobalBoost-Y 25.x (`src/kernel/chainparams.cpp`, `src/chainparamsbase.cpp`).
+
+| | Mainnet | Testnet | Signet | Regtest |
+|---|---|---|---|---|
+| P2PKH version | 77 (`Y`/`X`) | 65 | 111 | 111 |
+| P2SH version | 139 (`y`) | 196 | 196 | 196 |
+| WIF version | 128 (0xD0, 0xCD read for 0.16/0.17 keys) | 193 | 239 | 239 |
+| bech32 HRP | `gb` | `tb` | `tb` | `gbrt` |
+| P2P / RPC port | 8226 / 8225 | 18226 / 18225 | 38226 / 38225 | 18444 / 18443 |
+| Data directory | `~/.globalboost`, `%APPDATA%\GlobalBoost`, `~/Library/Application Support/GlobalBoost` | `testnet3/` | `signet/` | `regtest/` |
+
+Other facts used by the wallet: yescrypt proof of work, 10-minute blocks, 347 BSTY per
+block below height 17,291 then 50 BSTY halving every 240,000 blocks, coinbase maturity 100,
+SegWit from height 239,904, Taproot active on mainnet (deployment minimum activation height 443,000), URI scheme
+`globalboost:`, unit `BSTY`. GlobalBoost Core 25.1 adds the built-in miner
+(`setgenerate`, `getmininginfo.internalminer`).
+
+## 6. Key flows
+
+### Sending (single-sig)
+
+1. **Send** screen validates addresses in the UI (`src/lib/bsty/address.ts`) as the user types.
+2. `create_psbt` → `walletcreatefundedpsbt` with the user's outputs in order, optional
+   coin control (`add_inputs=false` + chosen inputs), explicit fee rate, RBF on.
+   Coins holding inscriptions are refused unless the user deliberately overrides.
+3. `analyze` decodes the PSBT (`decodepsbt` + `analyzepsbt`), marks own/change outputs
+   (`getaddressinfo`), traces every known inscription with the FIFO rule and produces
+   warnings (inscription to fee, very high fee, dust, OP_RETURN, self-transfer).
+4. **Transaction editor** shows inputs, outputs, fee and warnings. `sign_psbt` →
+   `walletprocesspsbt` (asks for the wallet password on error -13).
+5. `broadcast_psbt` re-analyzes (refuses if an inscription would be lost), finalizes,
+   runs `testmempoolaccept`, then `sendrawtransaction`, and stores the label.
+
+### Multisig
+
+`multisig_preview` builds `wsh(sortedmulti(M, [fp/48h/0h/0h/2h]xpub/0/*, …))` (also
+`sh(wsh(…))` and Taproot `tr(NUMS, sortedmulti_a(…))`), gets checksums from the node,
+derives the first five addresses and produces a set-up file in the common format used by
+Coldcard, Passport, Keystone and Sparrow. `create_multisig_wallet` creates a blank
+watch-only descriptor wallet and imports receive and change descriptors. Spending goes
+through the same editor: save/QR/combine PSBTs until the threshold is met.
+
+### Hardware wallets
+
+* **USB**: GlobalBoost Core's external signer (`-signer=<hwi>`), wallet created with
+  `external_signer=true`; `walletprocesspsbt` asks the device to sign.
+* **SD card**: binary `.psbt` files (save/open).
+* **QR**: animated BBQr (`B$2P…`) parts with pause and step controls.
+
+Signatures are the same as Bitcoin's (no fork id), so devices sign in Bitcoin mode. The
+device shows `bc1…` where the wallet shows `gb1…`: the witness program characters match
+and only the prefix and 6-character checksum differ. The Help guide teaches users to
+compare the middle part. A native GlobalBoost app for devices is the long-term fix.
+
+### Tor
+
+Modes: Off, Built-in (Arti + SOCKS bridge on a random loopback port), External (existing
+SOCKS port, probed first). While Tor is on but not ready, `AppState::proxy()` returns an
+error, so no request falls back to a direct connection. Loopback destinations (a local
+node, local AI servers) are never proxied. The bundled node is started with `-proxy` and
+`-listen=0` when Tor is on.
+
+### Ordinals
+
+`ord_wallet_inscriptions` asks Ordpool which inscriptions sit on the wallet's addresses,
+keeps those whose satpoint is a current wallet UTXO, and (when protection is on) freezes
+those outputs with persistent `lockunspent`. Sending an inscription uses
+`bsty_ordinals::transfer::plan` (inscription first; padding output if the inscribed sat
+is not at offset 0; funding from uninscribed confirmed coins; change last), `createpsbt`
+with that exact order, `walletprocesspsbt(sign=false)` to add UTXO data, and a second
+sat-flow check on the decoded PSBT before the editor opens.
+
+### Paper wallet (offline)
+
+Pure TypeScript, no backend calls: keys from `crypto.getRandomValues`, legacy P2PKH
+addresses, current WIF plus reading of 0.16/0.17 WIF, BIP38 (non-EC-multiply, scrypt
+16384/8/8), bulk CSV, brain wallet (with strength meter and warnings), split-key vanity
+combination, Shamir split over GF(256) (`bstyss1-…` shares with checksums), and print
+layout. Private keys are hidden on screen until the user chooses to show them.
+
+### Private AI Studio
+
+The panel streams chat through `bsty-ai` (Tauri events `ai-delta`) and can compare two
+models blind. "Open full Studio" opens the bundled GlobalBoost Studio build in its own
+window (see trust boundaries). Web search is a separate opt-in that goes through Tor
+when Tor is on.
+
+### Mining
+
+Solo: `setgenerate true <threads> <address>` on GlobalBoost Core 25.1+, status from
+`getmininginfo.internalminer`, expected time to a block = 600 s × network hashrate ÷ own
+hashrate. Pool: the bundled `bsty-miner` with `-a yescrypt -o … -u … -p … -t …
+--no-console`, supervised, its output parsed for hashrate, shares, efficiency and block
+candidates, and stopped when the main window closes.
+
+## 7. Data stored by the app
+
+| What | Where | Sensitive? |
+|---|---|---|
+| Settings (including an RPC password if one is used) | app config dir `settings.json`, mode 600 on Unix | Medium. Prefer cookie auth. |
+| Labels (BIP-329 JSONL) per network and wallet | app data dir `labels/` | Private metadata. Encrypt the disk; label encryption is on the roadmap. |
+| Tor state and cache | app data dir `tor/` | Low |
+| Log | app data dir `logs/wallet.log` | No secrets are logged. |
+| Bundled node data | app data dir `node/` | Contains `wallet.dat` (encrypted by Core) |
+
+## 8. Electrum servers and public back ends
+
+No Electrum server is known to run for BSTY today, and ElectrumX would need GlobalBoost
+coin parameters plus a yescrypt header hash to serve it. The connection layer is designed
+so an Electrum back end can be added as another `Backend` variant (with a client-side
+keystore, see the implementation plan). Until then, the light-weight options are the
+built-in pruned node or a remote node over Tor. Ordpool GlobalBoost's REST API is used
+only for Ordinals, and the Settings screen explains what the server learns.

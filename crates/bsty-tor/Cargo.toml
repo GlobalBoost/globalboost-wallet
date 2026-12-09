@@ -1,0 +1,23 @@
+[package]
+name = "bsty-tor"
+description = "Built-in Tor for the GlobalBoost wallet: embedded Arti client behind a loopback SOCKS5 port"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+# Bundle the Arti Tor client (pure Rust). Without it the wallet can still use an
+# existing Tor SOCKS proxy (Tor Browser on 9150, tor daemon on 9050).
+embedded = ["dep:arti-client", "dep:tor-rtcompat", "dep:futures-util"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+futures-util = { workspace = true, optional = true }
+arti-client = { version = "0.49", default-features = false, features = ["tokio", "rustls", "onion-service-client", "static-sqlite", "compression"], optional = true }
+tor-rtcompat = { version = "0.49", default-features = false, features = ["tokio", "rustls"], optional = true }

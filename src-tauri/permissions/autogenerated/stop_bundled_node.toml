@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stop-bundled-node"
+description = "Enables the stop_bundled_node command without any pre-configured scope."
+commands.allow = ["stop_bundled_node"]
+
+[[permission]]
+identifier = "deny-stop-bundled-node"
+description = "Denies the stop_bundled_node command without any pre-configured scope."
+commands.deny = ["stop_bundled_node"]

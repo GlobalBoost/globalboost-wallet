@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ord-wallet-inscriptions"
+description = "Enables the ord_wallet_inscriptions command without any pre-configured scope."
+commands.allow = ["ord_wallet_inscriptions"]
+
+[[permission]]
+identifier = "deny-ord-wallet-inscriptions"
+description = "Denies the ord_wallet_inscriptions command without any pre-configured scope."
+commands.deny = ["ord_wallet_inscriptions"]

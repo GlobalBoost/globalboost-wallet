@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-solo-stop"
+description = "Enables the solo_stop command without any pre-configured scope."
+commands.allow = ["solo_stop"]
+
+[[permission]]
+identifier = "deny-solo-stop"
+description = "Denies the solo_stop command without any pre-configured scope."
+commands.deny = ["solo_stop"]

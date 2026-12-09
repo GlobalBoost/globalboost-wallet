@@ -1,0 +1,37 @@
+"""Accessibility audit (axe-core, WCAG 2.0/2.1/2.2 A+AA) of every screen in dark and light mode.
+
+npm run build:mock && npx vite preview --port 4173 &
+python3 tools/e2e/a11y_audit.py      # exits non-zero on violations
+"""
+import asyncio, json, re
+from playwright.async_api import async_playwright
+import os
+AXE = open(os.path.join(os.path.dirname(__file__), '../../node_modules/axe-core/axe.min.js')).read()
+URL = os.environ.get('GBW_URL', 'http://127.0.0.1:4173/')
+CHROME = os.environ.get('CHROME')
+PAGES = ["Overview","Send","Receive","Coins","History","Transaction editor","Multisig","Wallets","Ordinals","Paper wallet","Private AI Studio","Mining","Settings","Help and guides"]
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch()
+        results = {}
+        for theme in ["dark","light"]:
+            page = await (await b.new_context(viewport={"width":1440,"height":960})).new_page()
+            await page.goto(URL); await page.wait_for_timeout(1500)
+            if theme == "light":
+                await page.get_by_role("button", name="Light mode").click(); await page.wait_for_timeout(300)
+            for name in PAGES:
+                await page.locator("nav.nav, .sidebar-foot").get_by_role("button", name=re.compile("^"+re.escape(name))).first.click()
+                await page.wait_for_timeout(900)
+                await page.add_script_tag(content=AXE)
+                r = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
+                results[f"{theme}:{name}"] = r
+        await b.close()
+        total = 0
+        for k,v in results.items():
+            if v:
+                for x in v:
+                    total += x['n']
+                    print(k, x['id'], x['impact'], x['n'], '|', x['help'], '|', x['sample'][0][:220])
+        print("TOTAL violations nodes:", total)
+        raise SystemExit(1 if total else 0)
+asyncio.run(main())

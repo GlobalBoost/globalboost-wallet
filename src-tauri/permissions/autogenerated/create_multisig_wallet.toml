@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-multisig-wallet"
+description = "Enables the create_multisig_wallet command without any pre-configured scope."
+commands.allow = ["create_multisig_wallet"]
+
+[[permission]]
+identifier = "deny-create-multisig-wallet"
+description = "Denies the create_multisig_wallet command without any pre-configured scope."
+commands.deny = ["create_multisig_wallet"]

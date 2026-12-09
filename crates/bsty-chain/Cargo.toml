@@ -1,0 +1,17 @@
+[package]
+name = "bsty-chain"
+description = "GlobalBoost (BSTY) chain parameters, address encoding and amounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+bs58.workspace = true
+bech32.workspace = true
+sha2.workspace = true
+hex.workspace = true
+url.workspace = true

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-multisig-preview"
+description = "Enables the multisig_preview command without any pre-configured scope."
+commands.allow = ["multisig_preview"]
+
+[[permission]]
+identifier = "deny-multisig-preview"
+description = "Denies the multisig_preview command without any pre-configured scope."
+commands.deny = ["multisig_preview"]

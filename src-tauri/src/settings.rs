@@ -1,0 +1,266 @@
+//! User settings, stored as JSON in the app's config folder. Contains no private
+//! keys. The RPC password, when one is used, is kept here; prefer cookie auth or
+//! an rpcauth user with limited rights (see docs/SECURITY.md).
+
+use bsty_ai::EndpointScope;
+use bsty_chain::Network;
+use bsty_tor::TorMode;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Backend {
+    /// GlobalBoost Core running on this computer (cookie auth from its data folder).
+    LocalNode,
+    /// A GlobalBoost Core node elsewhere: home server, VPS or .onion.
+    RemoteNode,
+    /// The globalboostd bundled with the wallet, started and stopped by the app.
+    BundledNode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NodeSettings {
+    pub backend: Backend,
+    pub network: Network,
+    /// Data folder of a local node. Empty: the platform default.
+    pub datadir: String,
+    /// For remote nodes: http://host:8225 or http://xyz.onion:8225
+    pub url: String,
+    pub rpc_user: String,
+    pub rpc_password: String,
+    /// Bundled node: keep only recent blocks (MiB). 0 = full node.
+    pub prune_mib: u32,
+    pub wallet: String,
+}
+
+impl Default for NodeSettings {
+    fn default() -> Self {
+        NodeSettings {
+            backend: Backend::LocalNode,
+            network: Network::Mainnet,
+            datadir: String::new(),
+            url: String::new(),
+            rpc_user: String::new(),
+            rpc_password: String::new(),
+            prune_mib: 0,
+            wallet: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TorSettings {
+    pub mode: TorMode,
+    /// External proxy, e.g. 127.0.0.1:9150 (Tor Browser) or 127.0.0.1:9050 (tor service).
+    pub external_proxy: String,
+}
+
+impl Default for TorSettings {
+    fn default() -> Self {
+        TorSettings { mode: TorMode::Off, external_proxy: "127.0.0.1:9050".into() }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceSettings {
+    /// "dark" (default) or "light"
+    pub theme: String,
+    /// 1.0 = 18 px base text. Range 0.9 to 2.0.
+    pub font_scale: f32,
+    /// Whole-interface zoom, for very large displays or low vision. 1.0 to 1.75.
+    pub ui_scale: f32,
+    /// Maximum contrast (pure black/white, thicker focus rings).
+    pub high_contrast: bool,
+    pub reduce_motion: bool,
+    /// Show advanced controls (raw PSBT, descriptors, script types) by default.
+    pub advanced_mode: bool,
+    /// Units for amounts: "BSTY" or "sats".
+    pub unit: String,
+}
+
+impl Default for AppearanceSettings {
+    fn default() -> Self {
+        AppearanceSettings {
+            theme: "dark".into(),
+            font_scale: 1.0,
+            ui_scale: 1.0,
+            high_contrast: false,
+            reduce_motion: false,
+            advanced_mode: false,
+            unit: "BSTY".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OrdinalsSettings {
+    pub enabled: bool,
+    pub server_url: String,
+    /// Freeze UTXOs that hold inscriptions so normal sends never spend them.
+    pub protect_inscriptions: bool,
+}
+
+impl Default for OrdinalsSettings {
+    fn default() -> Self {
+        OrdinalsSettings {
+            enabled: true,
+            server_url: bsty_ordinals::client::DEFAULT_ORDPOOL_URL.into(),
+            protect_inscriptions: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    pub scope: EndpointScope,
+    pub default_endpoint: String,
+    pub default_model: String,
+    /// Off unless the user turns it on. Searches go through Tor when Tor is on.
+    pub web_search: bool,
+    pub searxng_url: String,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        AiSettings {
+            scope: EndpointScope::ThisComputer,
+            default_endpoint: "http://localhost:11434/v1".into(),
+            default_model: String::new(),
+            web_search: false,
+            searxng_url: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MinerSettings {
+    pub threads: u32,
+    pub pool_url: String,
+    pub pool_user: String,
+    pub pool_password: String,
+    pub cpu_priority: u8,
+}
+
+impl Default for MinerSettings {
+    fn default() -> Self {
+        let cpus = std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(2);
+        MinerSettings {
+            threads: (cpus / 2).max(1),
+            pool_url: String::new(),
+            pool_user: String::new(),
+            pool_password: "x".into(),
+            cpu_priority: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Settings {
+    pub version: u32,
+    pub first_run_done: bool,
+    pub node: NodeSettings,
+    pub tor: TorSettings,
+    pub appearance: AppearanceSettings,
+    pub ordinals: OrdinalsSettings,
+    pub ai: AiSettings,
+    pub miner: MinerSettings,
+}
+
+impl Settings {
+    pub fn load(path: &Path) -> Settings {
+        match std::fs::read_to_string(path) {
+            Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
+                tracing::warn!("settings file unreadable ({e}); using defaults and keeping a copy");
+                let _ = std::fs::copy(path, path.with_extension("json.bad"));
+                Settings::default()
+            }),
+            Err(_) => Settings::default(),
+        }
+    }
+
+    /// Write atomically (temp file + rename) so a crash never leaves a half-written file.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+        }
+        std::fs::rename(tmp, path)
+    }
+
+    pub fn clamp(mut self) -> Settings {
+        let a = &mut self.appearance;
+        a.font_scale = a.font_scale.clamp(0.9, 2.0);
+        a.ui_scale = a.ui_scale.clamp(1.0, 1.75);
+        if a.theme != "light" {
+            a.theme = "dark".into();
+        }
+        if a.unit != "sats" {
+            a.unit = "BSTY".into();
+        }
+        self.miner.cpu_priority = self.miner.cpu_priority.min(5);
+        self
+    }
+
+    /// Data folder of the local node (explicit or platform default).
+    pub fn node_datadir(&self, home: Option<PathBuf>) -> Option<PathBuf> {
+        if !self.node.datadir.trim().is_empty() {
+            return Some(PathBuf::from(self.node.datadir.trim()));
+        }
+        let home = home?;
+        Some(if cfg!(target_os = "windows") {
+            std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or(home.join("AppData/Roaming")).join("GlobalBoost")
+        } else if cfg!(target_os = "macos") {
+            home.join("Library/Application Support/GlobalBoost")
+        } else {
+            home.join(".globalboost")
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_dark_large_and_private() {
+        let s = Settings::default();
+        assert_eq!(s.appearance.theme, "dark");
+        assert_eq!(s.appearance.font_scale, 1.0);
+        assert!(!s.ai.web_search);
+        assert_eq!(s.ai.scope, EndpointScope::ThisComputer);
+        assert!(s.ordinals.protect_inscriptions);
+    }
+
+    #[test]
+    fn tolerant_of_missing_fields_and_clamps() {
+        let s: Settings = serde_json::from_str(r#"{"appearance":{"font_scale":9,"theme":"neon"}}"#).unwrap();
+        let s = s.clamp();
+        assert_eq!(s.appearance.font_scale, 2.0);
+        assert_eq!(s.appearance.theme, "dark");
+        assert_eq!(s.node.network, Network::Mainnet);
+    }
+
+    #[test]
+    fn save_and_load() {
+        let p = std::env::temp_dir().join(format!("gbw-settings-{}.json", std::process::id()));
+        let mut s = Settings::default();
+        s.appearance.theme = "light".into();
+        s.save(&p).unwrap();
+        assert_eq!(Settings::load(&p).appearance.theme, "light");
+        let _ = std::fs::remove_file(p);
+    }
+}

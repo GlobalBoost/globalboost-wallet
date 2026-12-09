@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-psbt"
+description = "Enables the update_psbt command without any pre-configured scope."
+commands.allow = ["update_psbt"]
+
+[[permission]]
+identifier = "deny-update-psbt"
+description = "Denies the update_psbt command without any pre-configured scope."
+commands.deny = ["update_psbt"]

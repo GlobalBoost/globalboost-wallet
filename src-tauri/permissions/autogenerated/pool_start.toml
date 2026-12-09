@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pool-start"
+description = "Enables the pool_start command without any pre-configured scope."
+commands.allow = ["pool_start"]
+
+[[permission]]
+identifier = "deny-pool-start"
+description = "Denies the pool_start command without any pre-configured scope."
+commands.deny = ["pool_start"]

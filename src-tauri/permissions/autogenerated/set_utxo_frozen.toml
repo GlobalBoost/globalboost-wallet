@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-utxo-frozen"
+description = "Enables the set_utxo_frozen command without any pre-configured scope."
+commands.allow = ["set_utxo_frozen"]
+
+[[permission]]
+identifier = "deny-set-utxo-frozen"
+description = "Denies the set_utxo_frozen command without any pre-configured scope."
+commands.deny = ["set_utxo_frozen"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-bundled-node"
+description = "Enables the start_bundled_node command without any pre-configured scope."
+commands.allow = ["start_bundled_node"]
+
+[[permission]]
+identifier = "deny-start-bundled-node"
+description = "Denies the start_bundled_node command without any pre-configured scope."
+commands.deny = ["start_bundled_node"]

@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bsty-chain",
+    "crates/bsty-rpc",
+    "crates/bsty-miner",
+    "crates/bsty-tor",
+    "crates/bsty-ordinals",
+    "crates/bsty-ai",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/GlobalBoost/globalboost-wallet"
+authors = ["The GlobalBoost developers"]
+rust-version = "1.80"
+
+[workspace.dependencies]
+bsty-chain = { path = "crates/bsty-chain" }
+bsty-rpc = { path = "crates/bsty-rpc" }
+bsty-miner = { path = "crates/bsty-miner" }
+bsty-tor = { path = "crates/bsty-tor" }
+bsty-ordinals = { path = "crates/bsty-ordinals" }
+bsty-ai = { path = "crates/bsty-ai" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "time", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "socks", "rustls-tls", "stream"] }
+futures-util = "0.3"
+bs58 = { version = "0.5", features = ["check"] }
+bech32 = "0.11"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+url = "2"
+tracing = "0.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sign-psbt"
+description = "Enables the sign_psbt command without any pre-configured scope."
+commands.allow = ["sign_psbt"]
+
+[[permission]]
+identifier = "deny-sign-psbt"
+description = "Denies the sign_psbt command without any pre-configured scope."
+commands.deny = ["sign_psbt"]

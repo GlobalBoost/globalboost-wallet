@@ -1,0 +1,119 @@
+use crate::error::{AppError, AppResult};
+use crate::labels::LabelStore;
+use crate::settings::Settings;
+use bsty_chain::Network;
+use bsty_miner::PoolMiner;
+use bsty_ordinals::InscriptionCard;
+use bsty_rpc::RpcClient;
+use bsty_tor::{TorMode, TorState, TorStatus};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, RwLock};
+
+pub struct Paths {
+    pub settings_file: PathBuf,
+    pub labels_dir: PathBuf,
+    pub tor_dir: PathBuf,
+    pub node_datadir: PathBuf,
+    pub log_dir: PathBuf,
+    /// Folder holding bundled sidecar binaries (bsty-miner, globalboostd).
+    pub bin_dir: PathBuf,
+    pub home: Option<PathBuf>,
+}
+
+pub enum TorRuntime {
+    Off,
+    #[cfg(feature = "tor-embedded")]
+    Builtin(bsty_tor::embedded::EmbeddedTor),
+    External {
+        proxy_url: String,
+        ok: bool,
+        error: Option<String>,
+    },
+}
+
+impl TorRuntime {
+    pub fn status(&self) -> TorStatus {
+        match self {
+            TorRuntime::Off => TorStatus::default(),
+            #[cfg(feature = "tor-embedded")]
+            TorRuntime::Builtin(t) => t.status(),
+            TorRuntime::External { proxy_url, ok, error } => TorStatus {
+                mode: TorMode::External,
+                state: if *ok {
+                    TorState::Ready
+                } else {
+                    TorState::Error { message: error.clone().unwrap_or_else(|| "Tor proxy not reachable".into()) }
+                },
+                proxy_url: ok.then(|| proxy_url.clone()),
+            },
+        }
+    }
+}
+
+pub struct AppState {
+    pub paths: Paths,
+    pub settings: RwLock<Settings>,
+    pub rpc: RwLock<Option<RpcClient>>,
+    pub network: RwLock<Network>,
+    pub wallet: RwLock<Option<String>>,
+    pub labels: Mutex<LabelStore>,
+    pub tor: tokio::sync::Mutex<TorRuntime>,
+    pub tor_status: RwLock<TorStatus>,
+    pub pool_miner: Arc<PoolMiner>,
+    pub bundled_node: tokio::sync::Mutex<Option<tokio::process::Child>>,
+    pub ai_jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Inscriptions found on the open wallet's outputs (refreshed from Ordpool).
+    pub wallet_inscriptions: RwLock<Vec<InscriptionCard>>,
+}
+
+impl AppState {
+    pub fn settings(&self) -> Settings {
+        self.settings.read().unwrap().clone()
+    }
+
+    pub fn network(&self) -> Network {
+        *self.network.read().unwrap()
+    }
+
+    pub fn node(&self) -> AppResult<RpcClient> {
+        self.rpc.read().unwrap().clone().ok_or_else(AppError::not_connected)
+    }
+
+    pub fn wallet_rpc(&self) -> AppResult<RpcClient> {
+        let node = self.node()?;
+        let name = self.wallet.read().unwrap().clone().ok_or_else(AppError::no_wallet)?;
+        Ok(node.for_wallet(&name))
+    }
+
+    pub fn wallet_name(&self) -> Option<String> {
+        self.wallet.read().unwrap().clone()
+    }
+
+    /// The SOCKS proxy every outgoing connection must use, if Tor is on and ready.
+    /// When Tor is on but not ready, returns an error so nothing leaks around it.
+    pub fn proxy(&self) -> AppResult<Option<String>> {
+        let s = self.tor_status.read().unwrap().clone();
+        match s.mode {
+            TorMode::Off => Ok(None),
+            _ if s.is_ready() => Ok(s.proxy_url),
+            _ => Err(AppError::new(
+                "tor_not_ready",
+                "Tor is turned on but not connected yet. The wallet waits for Tor rather than connecting without it.",
+            )),
+        }
+    }
+
+    pub fn labels_path(&self, wallet: &str) -> PathBuf {
+        let safe: String =
+            wallet.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+        let safe = if safe.is_empty() { "default".to_string() } else { safe };
+        self.paths.labels_dir.join(format!("{}-{safe}.jsonl", self.network()))
+    }
+
+    pub fn sidecar(&self, name: &str) -> PathBuf {
+        let exe = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+        self.paths.bin_dir.join(exe)
+    }
+}

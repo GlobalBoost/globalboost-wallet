@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "studio-window",
+  "description": "GlobalBoost Studio window: no wallet commands, no plugins. It only renders the studio page served from the studio:// scheme.",
+  "windows": [
+    "studio"
+  ],
+  "permissions": []
+}

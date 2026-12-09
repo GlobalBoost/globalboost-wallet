@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-psbt"
+description = "Enables the create_psbt command without any pre-configured scope."
+commands.allow = ["create_psbt"]
+
+[[permission]]
+identifier = "deny-create-psbt"
+description = "Denies the create_psbt command without any pre-configured scope."
+commands.deny = ["create_psbt"]

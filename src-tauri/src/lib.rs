@@ -1,0 +1,152 @@
+//! GlobalBoost Wallet: Tauri shell that connects the UI to the wallet crates.
+
+mod commands;
+mod error;
+mod labels;
+mod protocol;
+mod settings;
+mod state;
+
+use crate::settings::Settings;
+use crate::state::{AppState, Paths, TorRuntime};
+use bsty_miner::PoolMiner;
+use std::sync::{Arc, Mutex, RwLock};
+use tauri::{Emitter, Manager};
+
+fn init_logging(log_dir: &std::path::Path) {
+    use tracing_subscriber::EnvFilter;
+    let _ = std::fs::create_dir_all(log_dir);
+    let filter = EnvFilter::try_from_env("GBW_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    // Log to a file in the app data folder; Help > Diagnostics shows the tail.
+    // RPC passwords, passphrases and keys are never logged.
+    match std::fs::OpenOptions::new().create(true).append(true).open(log_dir.join("wallet.log")) {
+        Ok(file) => {
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_ansi(false)
+                .with_writer(Mutex::new(file))
+                .try_init();
+        }
+        Err(_) => {
+            let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("ordcontent", protocol::ordcontent)
+        .register_uri_scheme_protocol("studio", protocol::studio)
+        .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            let data_dir = app.path().app_data_dir()?;
+            let paths = Paths {
+                settings_file: config_dir.join("settings.json"),
+                labels_dir: data_dir.join("labels"),
+                tor_dir: data_dir.join("tor"),
+                node_datadir: data_dir.join("node"),
+                log_dir: data_dir.join("logs"),
+                bin_dir: std::env::current_exe()?.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
+                home: app.path().home_dir().ok(),
+            };
+            init_logging(&paths.log_dir);
+            tracing::info!("GlobalBoost Wallet {} starting", env!("CARGO_PKG_VERSION"));
+            let settings = Settings::load(&paths.settings_file).clamp();
+            let handle = app.handle().clone();
+            let miner_bin = paths.bin_dir.join(if cfg!(windows) { "bsty-miner.exe" } else { "bsty-miner" });
+            let pool_miner = PoolMiner::new(miner_bin).with_listener(move |snap| {
+                let _ = handle.emit("pool-miner", snap);
+            });
+            let state = AppState {
+                network: RwLock::new(settings.node.network),
+                settings: RwLock::new(settings),
+                paths,
+                rpc: RwLock::new(None),
+                wallet: RwLock::new(None),
+                labels: Mutex::new(labels::LabelStore::in_memory()),
+                tor: tokio::sync::Mutex::new(TorRuntime::Off),
+                tor_status: RwLock::new(Default::default()),
+                pool_miner: Arc::new(pool_miner),
+                bundled_node: tokio::sync::Mutex::new(None),
+                ai_jobs: Mutex::new(Default::default()),
+                wallet_inscriptions: RwLock::new(Vec::new()),
+            };
+            app.manage(state);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Stop the pool miner with the main window so it never keeps running hidden.
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "main" {
+                    let state = window.state::<AppState>();
+                    let miner = state.pool_miner.clone();
+                    tauri::async_runtime::block_on(miner.stop());
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app::app_info,
+            commands::app::get_settings,
+            commands::app::save_settings,
+            commands::app::read_text_file,
+            commands::app::write_text_file,
+            commands::app::open_studio_window,
+            commands::app::log_tail,
+            commands::node::connect_node,
+            commands::node::node_status,
+            commands::node::detect_local_node,
+            commands::node::start_bundled_node,
+            commands::node::stop_bundled_node,
+            commands::wallet::list_wallets,
+            commands::wallet::open_wallet,
+            commands::wallet::create_wallet,
+            commands::wallet::wallet_overview,
+            commands::wallet::list_utxos,
+            commands::wallet::set_utxo_frozen,
+            commands::wallet::list_transactions,
+            commands::wallet::new_address,
+            commands::wallet::set_address_label,
+            commands::wallet::check_address,
+            commands::wallet::unlock_wallet,
+            commands::wallet::lock_wallet,
+            commands::wallet::encrypt_wallet,
+            commands::wallet::backup_wallet,
+            commands::wallet::import_paper_wallet,
+            commands::psbt::analyze_psbt,
+            commands::psbt::estimate_fees,
+            commands::psbt::create_psbt,
+            commands::psbt::sign_psbt,
+            commands::psbt::update_psbt,
+            commands::psbt::combine_psbts,
+            commands::psbt::broadcast_psbt,
+            commands::psbt::bump_fee,
+            commands::multisig::multisig_preview,
+            commands::multisig::create_multisig_wallet,
+            commands::labels::set_label,
+            commands::labels::export_labels,
+            commands::labels::import_labels,
+            commands::tor::tor_status,
+            commands::tor::tor_apply,
+            commands::miner::miner_status,
+            commands::miner::solo_start,
+            commands::miner::solo_stop,
+            commands::miner::pool_start,
+            commands::miner::pool_stop,
+            commands::ordinals::ord_inscriptions,
+            commands::ordinals::ord_inscription,
+            commands::ordinals::ord_transfers,
+            commands::ordinals::ord_mempool,
+            commands::ordinals::ord_wallet_inscriptions,
+            commands::ordinals::ord_plan_transfer,
+            commands::ordinals::ord_build_transfer,
+            commands::ai::ai_discover,
+            commands::ai::ai_models,
+            commands::ai::ai_chat,
+            commands::ai::ai_cancel,
+            commands::ai::ai_web_search,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running GlobalBoost Wallet");
+}

@@ -1,0 +1,18 @@
+[package]
+name = "bsty-ai"
+description = "Local-only relay between the wallet's Private AI Studio panel and model servers on this machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+url.workspace = true
+tokio.workspace = true
+tracing.workspace = true

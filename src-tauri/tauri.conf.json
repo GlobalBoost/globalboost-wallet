@@ -1,0 +1,68 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GlobalBoost Wallet",
+  "version": "0.1.0",
+  "identifier": "ai.globalboost.wallet",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "GlobalBoost Wallet",
+        "width": 1320,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 640,
+        "center": true,
+        "theme": "Dark",
+        "backgroundColor": "#060d20"
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: ordcontent: http://ordcontent.localhost",
+        "media-src": "'self' blob: ordcontent: http://ordcontent.localhost",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost ordcontent: http://ordcontent.localhost",
+        "frame-src": "ordcontent: http://ordcontent.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      },
+      "freezePrototype": false,
+      "capabilities": [
+        "main-window",
+        "studio-window"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Finance",
+    "shortDescription": "GlobalBoost (BSTY) wallet with Tor, multisig, Ordinals, paper wallets and private AI",
+    "longDescription": "A privacy-first desktop wallet for GlobalBoost (BSTY): coin control, PSBT editor, multisig, hardware wallets, built-in Tor, Ordinals, offline paper wallets, mining and a private AI studio.",
+    "copyright": "Copyright (c) 2026 The GlobalBoost developers. MIT License.",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": [],
+    "resources": {
+      "resources/studio/LICENSE": "licenses/globalboost-studio-LICENSE"
+    }
+  }
+}

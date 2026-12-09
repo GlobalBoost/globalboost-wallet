@@ -1,0 +1,304 @@
+// Built-in guides. Plain language, short steps, no jargon without an explanation.
+import type { ReactNode } from 'react';
+
+export interface Article {
+  id: string;
+  title: string;
+  summary: string;
+  body: ReactNode;
+}
+
+const K = ({ children }: { children: ReactNode }) => <kbd className="kbd">{children}</kbd>;
+
+export const ARTICLES: Article[] = [
+  {
+    id: 'getting-started',
+    title: 'Getting started',
+    summary: 'What this wallet is and the first three things to do.',
+    body: (
+      <>
+        <p>GlobalBoost Wallet is a desktop app for GlobalBoost (BSTY). Your coins are controlled by private keys. This wallet keeps those keys inside your own GlobalBoost Core node, encrypted with your password, so nobody else holds your money.</p>
+        <h2>First steps</h2>
+        <ol>
+          <li><strong>Connect to your node.</strong> Install GlobalBoost Core from github.com/GlobalBoost/GlobalBoost-Y, start it, and let it download the blockchain. Then open <em>Settings &gt; Connection</em> and choose <em>Node on this computer</em>.</li>
+          <li><strong>Create a wallet</strong> in <em>Wallets</em>. Choose a strong password and write it down on paper.</li>
+          <li><strong>Back it up.</strong> In <em>Wallets</em>, select <em>Back up wallet</em> and keep the file on a USB stick stored somewhere safe.</li>
+        </ol>
+        <h2>Words you will see</h2>
+        <dl className="kv">
+          <dt>Address</dt><dd>Where people send you BSTY. Use a new one for each payment.</dd>
+          <dt>Coin (UTXO)</dt><dd>One received payment. Your balance is the sum of your coins.</dd>
+          <dt>Fee</dt><dd>Paid to miners to include your transaction in a block.</dd>
+          <dt>Confirmation</dt><dd>Each new block after your transaction adds one. Six is considered settled.</dd>
+          <dt>PSBT</dt><dd>A transaction that is not fully signed yet. Used to sign on another device.</dd>
+        </dl>
+      </>
+    ),
+  },
+  {
+    id: 'connect-node',
+    title: 'Connecting to a node',
+    summary: 'Local node, your node elsewhere, or the built-in node.',
+    body: (
+      <>
+        <p>The wallet needs a GlobalBoost Core node (version 25.1 or newer is recommended). There are three ways:</p>
+        <h2>Node on this computer (recommended)</h2>
+        <ol>
+          <li>Install and start GlobalBoost Core (globalboost-qt or globalboostd).</li>
+          <li>Make sure <code>server=1</code> is in <code>globalboost.conf</code> (the Qt app needs it; globalboostd has it on by default).</li>
+          <li>In <em>Settings &gt; Connection</em> choose <em>Node on this computer</em> and select <em>Save and connect</em>. The wallet reads the node's cookie file, so no password is needed.</li>
+        </ol>
+        <h2>Your node elsewhere</h2>
+        <p>On the node, create a user for the wallet with <code>rpcauth</code> (see the share/rpcauth tool in GlobalBoost Core) and allow your address with <code>rpcallowip</code>. Best is to publish the RPC port as a Tor onion service and connect to the .onion address with Tor on. Plain http over the internet is not encrypted.</p>
+        <h2>Built-in node</h2>
+        <p>If your download includes globalboostd, the wallet can start it for you. Choose how much disk space to use. Pruned nodes keep only recent blocks; they work for the wallet but cannot index Ordinals.</p>
+        <h2>Ports</h2>
+        <p>Mainnet RPC port 8225 (network port 8226). Testnet 18225, regtest 18443.</p>
+      </>
+    ),
+  },
+  {
+    id: 'tor',
+    title: 'Tor and privacy',
+    summary: 'Hide your IP address with one switch.',
+    body: (
+      <>
+        <p>Tor sends your connections through three volunteer relays, so the server you talk to cannot see your IP address and your internet provider cannot see what you connect to.</p>
+        <ol>
+          <li>Open <em>Settings &gt; Privacy and Tor</em>.</li>
+          <li>Choose <em>Built-in Tor</em> and select <em>Save and apply</em>. The first start takes up to a minute.</li>
+          <li>The pill at the top shows <em>Tor on</em> when ready.</li>
+        </ol>
+        <p>When Tor is on, the wallet waits for Tor rather than connecting without it. Connections to a node on this computer stay local. Pool mining connects directly (pools usually block Tor), and the Mining screen says so.</p>
+        <h2>What else protects your privacy</h2>
+        <ul>
+          <li>A new address for every payment (the Receive screen does this).</li>
+          <li>Your own node, so nobody else learns your addresses.</li>
+          <li>Coin control: avoid spending coins from different sources together.</li>
+          <li>Your own Ordpool for Ordinals, or Tor when using the public one.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'coin-control',
+    title: 'Coins and coin control',
+    summary: 'Labels, freezing, and choosing which coins to spend.',
+    body: (
+      <>
+        <p>Your balance is made of separate coins, one for each payment you received. When you send, some coins are combined. Anyone looking at the blockchain can see that the combined coins belong to the same person.</p>
+        <h2>Label coins</h2>
+        <p>In <em>Coins</em>, select the pencil on a row to say where a coin came from, for example "Salary" or "From the exchange". Labels stay on this computer and can be exported in the BIP-329 format used by Sparrow and others.</p>
+        <h2>Freeze coins</h2>
+        <p>Select coins and choose <em>Freeze</em>. Frozen coins are never spent automatically. Coins holding Ordinals inscriptions are frozen for you.</p>
+        <h2>Choose coins when sending</h2>
+        <ol>
+          <li>Open <em>Send</em> and fill in the recipient.</li>
+          <li>Under <em>Which coins to spend</em>, tick <em>Choose coins myself</em>.</li>
+          <li>Tick the coins to use. The total selected is shown below the list.</li>
+          <li>Select <em>Review transaction</em>.</li>
+        </ol>
+      </>
+    ),
+  },
+  {
+    id: 'receive',
+    title: 'Receiving BSTY',
+    summary: 'Address types and checking addresses safely.',
+    body: (
+      <>
+        <ul>
+          <li><strong>Native SegWit (gb1q...)</strong>: lower fees. The best everyday choice.</li>
+          <li><strong>Taproot (gb1p...)</strong>: most private and needed to receive Ordinals inscriptions.</li>
+          <li><strong>Legacy (Y... or X...)</strong>: for old wallets and services that do not understand gb1 addresses.</li>
+        </ul>
+        <p>Addresses are shown in groups of four characters. Read the first and last groups to the payer: malware sometimes swaps copied addresses.</p>
+      </>
+    ),
+  },
+  {
+    id: 'psbt',
+    title: 'Reviewing, signing and broadcasting',
+    summary: 'The transaction editor and PSBT files.',
+    body: (
+      <>
+        <p>Every payment goes through the transaction editor before it is sent. It shows each coin being spent (inputs), each payment (outputs), the change coming back to you, the exact fee, and where any inscriptions go.</p>
+        <h2>Steps</h2>
+        <ol>
+          <li>Check that each recipient and amount is right. Your own change is marked <em>Change back to you</em>.</li>
+          <li>Select <em>Sign</em>. If the wallet is locked, enter your password.</li>
+          <li>Select <em>Broadcast</em> and confirm. This cannot be undone.</li>
+        </ol>
+        <h2>Signing on another device</h2>
+        <p>Use <em>Save PSBT file</em> to put the transaction on an SD card, or <em>Show as QR</em> for camera-based signers. After signing on the device, load the signed file in <em>Transaction editor &gt; Open .psbt file</em>, or paste it, then broadcast.</p>
+        <h2>Speeding up a payment</h2>
+        <p>Payments are sent with Replace-By-Fee on. If one is slow, open <em>History</em> and choose <em>Speed up</em> to pay a higher fee.</p>
+      </>
+    ),
+  },
+  {
+    id: 'multisig',
+    title: 'Multisig wallets',
+    summary: 'Wallets that need several keys to spend.',
+    body: (
+      <>
+        <p>A multisig wallet is protected by several keys, kept in different places. You choose how many are needed to spend. A 2-of-3 wallet keeps working if one key is lost, and one stolen key is not enough to take the coins.</p>
+        <h2>Create one</h2>
+        <ol>
+          <li>Open <em>Multisig</em>, name the wallet and choose, for example, 2 signatures out of 3 keys.</li>
+          <li>On each hardware wallet or wallet app, export its multisig key (fingerprint, path and xpub) and paste them in.</li>
+          <li>Save the set-up file and import it into each hardware wallet. Check that each device shows the same first address as the wallet.</li>
+          <li>Create the wallet and send a small test amount first.</li>
+        </ol>
+        <h2>Spending</h2>
+        <ol>
+          <li>Prepare the payment in <em>Send</em>. The transaction editor opens.</li>
+          <li>Save the PSBT and sign it on the first device. Load the signed copy back.</li>
+          <li>Sign with the next device, or use <em>Combine signatures</em> if cosigners signed separate copies.</li>
+          <li>When enough signatures are present, <em>Broadcast</em> appears.</li>
+        </ol>
+        <p><strong>Backups:</strong> keep the set-up file with every key backup. You need the keys <em>and</em> the set-up file to spend.</p>
+      </>
+    ),
+  },
+  {
+    id: 'hardware',
+    title: 'Hardware wallets',
+    summary: 'USB, SD card and QR signing, and how to check addresses.',
+    body: (
+      <>
+        <p>GlobalBoost uses the same signatures as Bitcoin, so hardware wallets in Bitcoin mode can sign BSTY transactions. Three ways to connect them:</p>
+        <ul>
+          <li><strong>USB</strong>: start GlobalBoost Core with <code>-signer=</code> pointing to HWI, then create a <em>Hardware wallet</em> in <em>Wallets</em>. Signing happens on the device.</li>
+          <li><strong>SD card</strong>: save the PSBT file, sign on the device, load the signed file.</li>
+          <li><strong>QR</strong>: show the PSBT as animated QR codes (BBQr) for camera-based devices.</li>
+        </ul>
+        <h2>Checking addresses on the device</h2>
+        <p>The device shows addresses in Bitcoin form. A GlobalBoost <code>gb1q...</code> address appears as <code>bc1q...</code> followed by the same characters, except the last six (the checksum) differ. Compare the middle part carefully. Amounts are shown in BTC units: 1 BTC on the device means 1 BSTY.</p>
+      </>
+    ),
+  },
+  {
+    id: 'ordinals',
+    title: 'Ordinals and inscriptions',
+    summary: 'View, protect and send inscriptions safely.',
+    body: (
+      <>
+        <p>An inscription is a picture, text or other file written into a single sat (the smallest unit of BSTY). Whoever owns that sat owns the inscription.</p>
+        <h2>Keeping inscriptions safe</h2>
+        <p>An inscription lives inside one of your coins. If that coin were spent as an ordinary payment, the inscription would go with it, or even to the miner as a fee. The wallet prevents this: it freezes coins holding inscriptions, refuses to use them in normal sends, and the transaction editor warns before any inscription moves.</p>
+        <h2>Sending an inscription</h2>
+        <ol>
+          <li>Open <em>Ordinals &gt; My inscriptions</em> and select one.</li>
+          <li>Choose <em>Send</em> and paste the recipient's Taproot (gb1p...) address.</li>
+          <li>Check the plan: the inscription goes to the recipient, your other coins pay the fee.</li>
+          <li>Review, sign and broadcast as usual.</li>
+        </ol>
+        <h2>Safe viewing</h2>
+        <p>Inscriptions are shown in a sealed viewer: images cannot run code, and interactive HTML runs in a box with no access to the internet, your files or the wallet.</p>
+        <h2>Live mempool</h2>
+        <p>The <em>Live mempool</em> tab shows waiting transactions, projected next blocks and current fees, from Ordpool GlobalBoost.</p>
+      </>
+    ),
+  },
+  {
+    id: 'paper-wallet',
+    title: 'Paper wallets',
+    summary: 'Make offline wallets for savings and gifts.',
+    body: (
+      <>
+        <p>A paper wallet is an address and its private key printed on paper. It is easy to store and to give as a gift. Anyone who sees the private key can take the coins, so treat it like cash.</p>
+        <h2>Safely make one</h2>
+        <ol>
+          <li>For large amounts, disconnect the computer from the internet.</li>
+          <li>Open <em>Paper wallet &gt; Print wallets</em>. Optionally protect each key with a passphrase (BIP38).</li>
+          <li>Select <em>Generate</em>, then <em>Print</em>. Print on a printer connected by cable, not a shared or cloud printer.</li>
+          <li>Send a small amount to the address first and check it arrives.</li>
+        </ol>
+        <h2>Spending a paper wallet</h2>
+        <p>Open <em>Wallets &gt; Import a paper wallet</em>, paste the private key, and let the wallet search for its coins. Then send them to a new address. Keys printed for old GlobalBoost-Y versions (starting with 7, 8 or X) are accepted.</p>
+        <h2>Other tools</h2>
+        <ul>
+          <li><strong>Split key</strong>: split a key into shares so that, for example, any 2 of 3 family members can rebuild it.</li>
+          <li><strong>Check a key</strong>: see the address of a key and convert old formats.</li>
+          <li><strong>Brain wallet</strong>: not recommended; people choose guessable phrases.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'ai-studio',
+    title: 'Private AI Studio',
+    summary: 'Use AI models on your own computer.',
+    body: (
+      <>
+        <p>The AI Studio lets you chat with AI models that run on your own computer. Your messages never leave the machine, and nothing is stored online.</p>
+        <h2>Set up in three steps</h2>
+        <ol>
+          <li>Install Ollama from ollama.com (or LM Studio, or llama.cpp).</li>
+          <li>Download a model, for example by running <code>ollama pull llama3.2</code> in a terminal.</li>
+          <li>Open <em>Private AI Studio</em>. The wallet finds the model automatically.</li>
+        </ol>
+        <h2>Privacy rules</h2>
+        <ul>
+          <li>The wallet only connects to model servers on this computer. Allow your own local network in <em>Settings &gt; AI Studio</em> to use a model on another computer you own.</li>
+          <li>Web search is off. If you turn it on, search words go to the search service you choose, through Tor when Tor is on.</li>
+          <li><em>Open full Studio</em> opens GlobalBoost Studio in its own window. That window can reach model servers on this computer only and cannot touch your wallet.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'mining',
+    title: 'Mining',
+    summary: 'Solo and pool mining with your CPU.',
+    body: (
+      <>
+        <p>GlobalBoost uses yescrypt, which works well on ordinary processors. The wallet includes the optimized miner from bsty-miner.</p>
+        <ul>
+          <li><strong>Solo</strong>: your node builds blocks and you keep the whole reward. With a small share of the network it can take a long time to find one.</li>
+          <li><strong>Pool</strong>: many miners share the work and the rewards. Payouts are smaller but steadier. Enter the pool details from the pool's website.</li>
+        </ul>
+        <p>Mined coins can be spent after 100 confirmations. Use fewer threads on laptops to keep them cool.</p>
+      </>
+    ),
+  },
+  {
+    id: 'accessibility',
+    title: 'Reading comfort and keyboard',
+    summary: 'Text size, contrast, themes and shortcuts.',
+    body: (
+      <>
+        <ul>
+          <li>Make text larger or smaller with the <strong>A+</strong> and <strong>A-</strong> buttons at the top, or <K>Ctrl</K> + <K>+</K> and <K>Ctrl</K> + <K>-</K>.</li>
+          <li>Switch between dark and light mode with the button at the top right.</li>
+          <li><em>Settings &gt; Appearance and reading</em> has interface zoom, maximum contrast and reduced motion.</li>
+        </ul>
+        <h2>Keyboard</h2>
+        <dl className="kv">
+          <dt><K>Tab</K></dt><dd>Move to the next control. Every control shows a thick yellow (dark mode) or blue (light mode) outline.</dd>
+          <dt><K>Ctrl</K> + <K>1</K> to <K>9</K></dt><dd>Overview, Send, Receive, Coins, History, Transaction editor, Ordinals, Paper wallet, AI Studio.</dd>
+          <dt><K>Esc</K></dt><dd>Close a dialog.</dd>
+          <dt>Arrow keys</dt><dd>Move between tabs.</dd>
+        </dl>
+        <p>Screen readers: pages announce their title, status changes are announced politely, and addresses are read as one string even though they are shown in groups.</p>
+      </>
+    ),
+  },
+  {
+    id: 'security',
+    title: 'Backups and security',
+    summary: 'What to back up and how to stay safe.',
+    body: (
+      <>
+        <ul>
+          <li><strong>Back up</strong> after creating a wallet and every few months: <em>Wallets &gt; Back up wallet</em>. Keep copies in two places.</li>
+          <li><strong>Password</strong>: write it down. Nobody can recover it for you.</li>
+          <li><strong>Multisig</strong>: also back up the set-up file.</li>
+          <li>Nobody from GlobalBoost will ever ask for your password, private keys or backup file.</li>
+          <li>Install updates only from github.com/GlobalBoost.</li>
+        </ul>
+      </>
+    ),
+  },
+];

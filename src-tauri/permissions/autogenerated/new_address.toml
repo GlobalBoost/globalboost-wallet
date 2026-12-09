@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-new-address"
+description = "Enables the new_address command without any pre-configured scope."
+commands.allow = ["new_address"]
+
+[[permission]]
+identifier = "deny-new-address"
+description = "Denies the new_address command without any pre-configured scope."
+commands.deny = ["new_address"]

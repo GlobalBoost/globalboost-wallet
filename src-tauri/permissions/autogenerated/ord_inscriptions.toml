@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ord-inscriptions"
+description = "Enables the ord_inscriptions command without any pre-configured scope."
+commands.allow = ["ord_inscriptions"]
+
+[[permission]]
+identifier = "deny-ord-inscriptions"
+description = "Denies the ord_inscriptions command without any pre-configured scope."
+commands.deny = ["ord_inscriptions"]

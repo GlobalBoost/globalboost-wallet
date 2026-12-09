@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-wallet-overview"
+description = "Enables the wallet_overview command without any pre-configured scope."
+commands.allow = ["wallet_overview"]
+
+[[permission]]
+identifier = "deny-wallet-overview"
+description = "Denies the wallet_overview command without any pre-configured scope."
+commands.deny = ["wallet_overview"]

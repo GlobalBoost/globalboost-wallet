@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ord-plan-transfer"
+description = "Enables the ord_plan_transfer command without any pre-configured scope."
+commands.allow = ["ord_plan_transfer"]
+
+[[permission]]
+identifier = "deny-ord-plan-transfer"
+description = "Denies the ord_plan_transfer command without any pre-configured scope."
+commands.deny = ["ord_plan_transfer"]

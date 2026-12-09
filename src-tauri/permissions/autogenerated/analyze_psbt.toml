@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-analyze-psbt"
+description = "Enables the analyze_psbt command without any pre-configured scope."
+commands.allow = ["analyze_psbt"]
+
+[[permission]]
+identifier = "deny-analyze-psbt"
+description = "Denies the analyze_psbt command without any pre-configured scope."
+commands.deny = ["analyze_psbt"]
