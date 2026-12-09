@@ -106,12 +106,11 @@ async fn handle<C: Connector>(mut sock: TcpStream, connector: &C) -> io::Result<
     sock.write_all(&[0x05, 0x00]).await?;
 
     // Request: VER CMD RSV ATYP DST.ADDR DST.PORT
+    // The whole request is read before answering, even for a command we refuse: closing
+    // a socket that still holds unread bytes makes Windows send a reset, and the client
+    // can lose our reply.
     let mut req = [0u8; 4];
     sock.read_exact(&mut req).await?;
-    if req[1] != 0x01 {
-        reply(&mut sock, COMMAND_NOT_SUPPORTED).await?;
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "only CONNECT is supported"));
-    }
     let host = match req[3] {
         0x01 => {
             let mut b = [0u8; 4];
@@ -138,6 +137,10 @@ async fn handle<C: Connector>(mut sock: TcpStream, connector: &C) -> io::Result<
     let mut port = [0u8; 2];
     sock.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
+    if req[1] != 0x01 {
+        reply(&mut sock, COMMAND_NOT_SUPPORTED).await?;
+        return Err(io::Error::new(io::ErrorKind::Unsupported, "only CONNECT is supported"));
+    }
 
     let mut upstream = match connector.connect(host, port).await {
         Ok(s) => s,
