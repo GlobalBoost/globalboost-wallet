@@ -39,6 +39,12 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: No unresolved build flags in the bundle
+        run: |
+          if grep -l "__MOCK__" dist/assets/*.js; then
+            echo "::error::__MOCK__ was not replaced at build time. Keep define.__MOCK__ in vite.config.ts."
+            exit 1
+          fi
 
   accessibility:
     name: Accessibility audit (axe-core, WCAG 2.2 AA)

@@ -1,7 +1,7 @@
 """Accessibility audit (axe-core, WCAG 2.0/2.1/2.2 A+AA) of every screen in dark and light mode.
 
 npm run build:mock && npx vite preview --port 4173 &
-python3 tools/e2e/a11y_audit.py      # exits non-zero on violations
+python3 tools/e2e/a11y_audit.py      # exits non-zero on violations or uncaught script errors
 """
 import asyncio, json, re
 from playwright.async_api import async_playwright
@@ -14,8 +14,12 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch()
         results = {}
+        errors = []
         for theme in ["dark","light"]:
             page = await (await b.new_context(viewport={"width":1440,"height":960})).new_page()
+            # A screen that throws can still draw its frame, and an empty frame has no
+            # violations, so script errors fail the audit too.
+            page.on("pageerror", lambda e, theme=theme: errors.append(f"{theme}: {e}"))
             await page.goto(URL); await page.wait_for_timeout(1500)
             if theme == "light":
                 await page.get_by_role("button", name="Light mode").click(); await page.wait_for_timeout(300)
@@ -33,5 +37,8 @@ async def main():
                     total += x['n']
                     print(k, x['id'], x['impact'], x['n'], '|', x['help'], '|', x['sample'][0][:220])
         print("TOTAL violations nodes:", total)
-        raise SystemExit(1 if total else 0)
+        for e in errors:
+            print("SCRIPT ERROR", e)
+        print("TOTAL script errors:", len(errors))
+        raise SystemExit(1 if total or errors else 0)
 asyncio.run(main())
