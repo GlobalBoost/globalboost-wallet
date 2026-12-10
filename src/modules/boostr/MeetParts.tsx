@@ -1,7 +1,7 @@
 // Boostr pieces used across the wallet: the explanation dialog shown before a room
 // opens, and the Meet buttons placed next to addresses.
 import { useState } from 'react';
-import { ExternalLink, Info, KeyRound, Shield, Users, Video, VideoOff } from 'lucide-react';
+import { ExternalLink, Info, KeyRound, Mic, Shield, Users, Video } from 'lucide-react';
 import { useApp } from '../../lib/appstate';
 import { roomUrl } from '../../lib/boostr';
 import { Button, Chunked, CopyButton, Dialog } from '../../ui';
@@ -15,8 +15,8 @@ export function MeetPoints({ address, torOn, id }: { address: boolean | 'both'; 
         <span><strong>You leave the wallet.</strong> Rooms open on Boostr.live in your web browser. Boostr is a separate video service.</span>
       </li>
       <li>
-        <VideoOff aria-hidden="true" />
-        <span><strong>Your camera and microphone start off.</strong> Turn them on with Boostr's own buttons when you are ready.</span>
+        <Mic aria-hidden="true" />
+        <span><strong>Boostr asks before you join.</strong> It asks you to turn on your microphone and audio before it lets you into the room. Nothing turns on until you allow it.</span>
       </li>
       <li>
         <Users aria-hidden="true" />

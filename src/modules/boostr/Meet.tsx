@@ -88,7 +88,11 @@ export function Meet() {
               label="Room name or Boostr link"
               htmlFor="meet-room"
               error={room && !room.ok ? room.error : null}
-              hint={room?.ok ? <>Opens <span className="mono meet-link">{roomUrl(room.room)}</span></> : 'Type the name the others use, or paste their Boostr link. Spaces and symbols become dashes.'}
+              hint={
+                room?.ok
+                  ? <>Opens <span className="mono meet-link">{roomUrl(room.room)}</span>. Capital letters count.</>
+                  : 'Type the name exactly as the others use it, or paste their Boostr link. Capital letters count: Team-Sync and team-sync are different rooms. Spaces and symbols become dashes.'
+              }
             >
               <input id="meet-room" className="input" value={name} maxLength={300} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} />
             </Field>

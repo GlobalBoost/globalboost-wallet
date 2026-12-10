@@ -251,7 +251,7 @@ export function SettingsView() {
           <section className="card stack">
             <p className="muted" style={{ margin: 0 }}>Boostr.live video rooms let you call other GlobalBoost users. Rooms open in your web browser, nothing is installed, and the wallet does not need to be unlocked.</p>
             <label className="check"><input type="checkbox" checked={draft.boostr.enabled} onChange={(e) => set('boostr', { enabled: e.target.checked })} /><span><strong>Show Boostr video rooms</strong><br /><span className="muted">The Meet on Boostr screen and the Meet buttons next to addresses on Receive, Send and History.</span></span></label>
-            <label className="check"><input type="checkbox" checked={draft.boostr.confirm_before_open} disabled={!draft.boostr.enabled} onChange={(e) => set('boostr', { confirm_before_open: e.target.checked })} /><span><strong>Explain and ask before opening a room</strong> (recommended)<br /><span className="muted">Shows the room link, what Boostr can see, and that your camera and microphone start off.</span></span></label>
+            <label className="check"><input type="checkbox" checked={draft.boostr.confirm_before_open} disabled={!draft.boostr.enabled} onChange={(e) => set('boostr', { confirm_before_open: e.target.checked })} /><span><strong>Explain and ask before opening a room</strong> (recommended)<br /><span className="muted">Shows the room link, what Boostr can see, and what happens when the room opens.</span></span></label>
             <div><Button variant="primary" icon={<Save aria-hidden="true" />} busy={busy === 'save'} onClick={() => save()}>Save</Button></div>
           </section>
         </TabPanel>

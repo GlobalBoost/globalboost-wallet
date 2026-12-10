@@ -24,6 +24,17 @@ describe('Boostr room names', () => {
     }
   });
 
+  it('keeps capital letters, because Boostr rooms are case-sensitive', () => {
+    expect(cleanRoomName('Team-Sync')).toEqual({ ok: true, room: 'Team-Sync', address: false });
+    expect(cleanRoomName('team-sync')).toEqual({ ok: true, room: 'team-sync', address: false });
+    // A room someone made on boostr.live keeps its capitals when its link is pasted.
+    expect(cleanRoomName('https://boostr.live/join/TeamSync')).toEqual({ ok: true, room: 'TeamSync', address: false });
+    // Y/X/y addresses keep their capitals exactly; gb1 addresses always use small letters,
+    // so an address pasted in capitals (as QR codes show it) still reaches the same room.
+    expect(cleanRoomName('YEttXw73ax47DKexuaa5CB4vSoPWYAcHZB')).toMatchObject({ room: 'YEttXw73ax47DKexuaa5CB4vSoPWYAcHZB' });
+    expect(cleanRoomName('GB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K2J3WSU')).toMatchObject({ room: 'gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu' });
+  });
+
   it('cleaning twice changes nothing', () => {
     for (const { input } of shared.vectors) {
       const r = cleanRoomName(input);

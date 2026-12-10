@@ -277,14 +277,15 @@ export const ARTICLES: Article[] = [
           <li>To join someone else's room, type its name under <em>Join a room</em>, or paste the Boostr link they sent you, and select <em>Join room</em>.</li>
           <li>Check the room link in the window that appears, then select <em>Open in my browser</em>.</li>
         </ol>
-        <p>Room names use letters, numbers, dashes and underscores. Spaces and other symbols become dashes, so <code>Team sync!</code> becomes <code>Team-sync</code>. Use the same name as the others, or simply share the link.</p>
+        <p>Room names use letters, numbers, dashes and underscores. Spaces and other symbols become dashes, so <code>Team sync!</code> becomes <code>Team-sync</code>. Capital letters count: <code>Team-Sync</code> and <code>team-sync</code> are different rooms. Type the name exactly as the others did, or simply share the link. Private room names use only small letters and numbers, so they are easy to type.</p>
         <h2>Rooms at an address</h2>
         <p>Every BSTY address can be a meeting place. The address itself is the room name, so its room is <code>boostr.live/join/</code> followed by the address. You will find <em>Meet on Boostr</em> buttons on <em>Receive</em> (your new address), on <em>Send</em> (the address you are paying) and next to each transaction in <em>History</em>.</p>
         <p>A good use: before a large payment, call the address you are paying and read it back to each other. Malware that swaps copied addresses cannot fake the person on the call.</p>
+        <p>Addresses that start with gb1 always use small letters in the room name, however they were pasted, so everyone reaches the same room. Addresses that start with Y, X or y keep their capital letters exactly.</p>
         <p>Addresses are public, so anyone who knows the address can join its room. Boostr also sees the address and your IP address, which could link the two. For private conversations, use a private room.</p>
-        <h2>Camera, microphone and other people</h2>
+        <h2>Microphone, audio and other people</h2>
         <ul>
-          <li>Your camera and microphone start off. Turn them on with Boostr's own buttons when you are ready.</li>
+          <li>When the room opens, Boostr asks you to turn on your microphone and audio before it lets you in. Nothing turns on until you allow it.</li>
           <li>Several people can join the same room. Everyone with the link can come in.</li>
           <li>Close the browser tab to leave the room.</li>
         </ul>

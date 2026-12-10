@@ -68,12 +68,13 @@ describe('Boostr rooms', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Meet at this address' })));
     const { d } = await dialog();
     // Screen readers read the explanation with the title, and focus starts on the main action.
-    expect(document.getElementById(d.getAttribute('aria-describedby')!)?.textContent).toContain('Your camera and microphone start off.');
+    expect(document.getElementById(d.getAttribute('aria-describedby')!)?.textContent).toContain('Boostr asks before you join.');
     expect(document.activeElement?.textContent).toBe('Open in my browser');
     const text = d.textContent!;
     expect(text).toContain('You leave the wallet.');
     expect(text).toContain('Boostr is a separate video service');
-    expect(text).toContain('Your camera and microphone start off.');
+    expect(text).toContain('Boostr asks before you join.');
+    expect(text).toContain('turn on your microphone and audio before it lets you into the room');
     expect(text).toContain('Anyone with the same room link can join');
     expect(text).toContain('The room name is this BSTY address.');
     expect(text).toContain('Only the room name goes to Boostr.');
@@ -90,6 +91,7 @@ describe('Boostr rooms', () => {
     const input = screen.getByLabelText('Room name or Boostr link');
     fireEvent.change(input, { target: { value: "Bruce's Team Sync!" } });
     expect(screen.getByText(JOIN + 'Bruces-Team-Sync')).toBeTruthy();
+    expect(document.getElementById('meet-room-hint')!.textContent).toContain('Capital letters count.');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Join room' })));
     const { d, link, open } = await dialog();
     expect(within(d).getByRole('heading', { name: 'Open a Boostr video room' })).toBeTruthy();
