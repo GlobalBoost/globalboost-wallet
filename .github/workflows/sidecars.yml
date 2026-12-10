@@ -1,0 +1,109 @@
+name: Node and miner binaries
+
+# Builds globalboostd (the built-in node) and bsty-miner (the pool miner) from
+# GlobalBoost Core, at the tag in src-tauri/binaries/CORE_REF, for every platform the
+# wallet ships on. Each result is then checked on its own operating system: the
+# node starts, the miner's self-test passes, and a regtest node's built-in miner
+# finds blocks. The release workflow calls this and puts the results into the
+# installers. Builds are cached per Core tag, so this is quick after the first run.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sidecars.yml
+      - tools/sidecars/**
+      - src-tauri/binaries/CORE_REF
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: x86_64-pc-windows-msvc # MinGW-w64 cross build; runs on any Windows x64
+            os: ubuntu-24.04
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Core version
+        id: ref
+        shell: bash
+        run: echo "core=$(tr -d ' \r\n' < src-tauri/binaries/CORE_REF)" >> "$GITHUB_OUTPUT"
+      - name: Restore earlier build
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: sidecars
+          key: sidecars-${{ steps.ref.outputs.core }}-${{ matrix.target }}-${{ hashFiles('tools/sidecars/build-core.sh') }}
+      - name: Check out GlobalBoost Core ${{ steps.ref.outputs.core }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: GlobalBoost/GlobalBoost-Y
+          ref: ${{ steps.ref.outputs.core }}
+          path: core-src
+          persist-credentials: false
+      - name: Build tools (Linux)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libtool autotools-dev automake \
+            pkg-config bsdmainutils python3 curl
+          if [ "${{ matrix.target }}" = "x86_64-pc-windows-msvc" ]; then
+            sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix
+            sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+            sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          fi
+      - name: Build tools (macOS)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
+        run: brew install autoconf automake libtool pkg-config
+      - name: Build globalboostd and bsty-miner
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash tools/sidecars/build-core.sh core-src ${{ matrix.target }} sidecars
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sidecars-${{ matrix.target }}
+          path: sidecars/*
+          if-no-files-found: error
+
+  check:
+    name: Check (${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: sidecars-${{ matrix.target }}
+          path: sidecars
+      - name: Node starts, miner self-test passes, built-in miner finds blocks
+        shell: bash
+        run: bash tools/sidecars/smoke-test.sh sidecars ${{ matrix.target }}
