@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "externalBin": ["binaries/bsty-miner", "binaries/globalboostd"]
+    "externalBin": ["binaries/bsty-miner", "binaries/globalboostd"],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
   }
 }

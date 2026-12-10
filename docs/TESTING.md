@@ -4,17 +4,21 @@
 
 | Suite | Command | Count | Covers |
 |---|---|---|---|
-| Rust unit tests | `cargo test --workspace` | 69 | Chain parameters, addresses (all types, typos, wrong network, Bitcoin rejected), WIF incl. 0.16/0.17, amounts, URIs, xpub/SLIP-132, RPC client against a local HTTP server (cookie auth, wallet routing, error mapping, coin-control request body), miner log parser and supervisor (fake miner process), SOCKS5 bridge, Ordpool types and content allow-list, sat-flow, inscription transfer planner, AI endpoint guard and SSE streaming, settings, BIP-329 labels, multisig descriptors and set-up file, PSBT text forms, Boostr room links (shared vectors; nothing but a clean name can change the link) |
+| Rust unit tests | `cargo test --workspace` | 79 | Chain parameters and block rewards matching Core (347 BSTY, then 50 halving), addresses (all types, typos, wrong network, Bitcoin rejected), WIF incl. 0.16/0.17, amounts, URIs, xpub/SLIP-132, RPC client against a local HTTP server (cookie auth, wallet routing, error mapping, coin-control request body), miner log parser and supervisor (fake miner process), SOCKS5 bridge, Ordpool types and content allow-list, sat-flow, inscription transfer planner, AI endpoint guard and SSE streaming, settings, BIP-329 labels, multisig descriptors and set-up file, PSBT text forms, Boostr room links (shared vectors; nothing but a clean name can change the link), built-in node arguments (prune, Tor proxy, rebuild, own RPC port per network) and friendly messages for a node that exits, miner earnings estimate and solo miner states |
 | Regtest integration | `GBW_REGTEST_DATADIR=… cargo test -p bsty-rpc --test regtest -- --nocapture` | 1 (long) | Real GlobalBoost Core: descriptor wallet with password, every address type parsed and matched to the node's scriptPubKey, yescrypt mining to maturity, coin-controlled PSBT, decode/analyze, locked-wallet error -13, sign, finalize, testmempoolaccept, broadcast, freeze with lockunspent, built-in miner RPC, watch-only 2-of-3 multisig import |
-| TypeScript unit and component tests | `npm test` | 63 | Address codec vs. the Rust vectors and BIP-86, key derivation (key 1 → `YAhiNWqo…`), WIF formats, brain wallet, vanity combination, **published BIP38 vectors**, Shamir split/rebuild and typo detection, BBQr, amount parsing, tooltips with `aria-describedby`, tab keyboard handling, grouped addresses, theme toggle, text scaling, dialog initial focus, Boostr room names (shared vectors with Rust, random private rooms) and the Boostr flows in the full app: the Receive, Send and History buttons open `boostr.live/join/<address>`, free-form names, the explanation shown before anything opens, locked wallet, "open straight away", turned off in Settings |
-| Accessibility audit | `python3 tools/e2e/a11y_audit.py` | 32 page checks | axe-core WCAG 2.0/2.1/2.2 A+AA on all 15 screens and the Boostr dialog in dark and light mode (mock backend); also fails on uncaught script errors |
+| Built-in node | `GBW_GLOBALBOOSTD=/path/to/globalboostd cargo test -p bsty-node --test managed -- --nocapture` | 1 (long) | The real node the app bundles, on regtest: start, wait until ready, a second manager adopts the running node, a password-locked wallet mines with the built-in miner (`setgenerate`), clean stop, a node stopped behind the wallet's back is reported with a friendly message, restart |
+| Node and miner binaries | `tools/sidecars/smoke-test.sh <folder> <target>` | per platform | The exact `globalboostd` and `bsty-miner` that go into the installers: both start, the miner's known-answer self-test passes for the processor's code path, and the node mines regtest blocks with its built-in miner |
+| TypeScript unit and component tests | `npm test` | 72 | Address codec vs. the Rust vectors and BIP-86, key derivation (key 1 → `YAhiNWqo…`), WIF formats, brain wallet, vanity combination, **published BIP38 vectors**, Shamir split/rebuild and typo detection, BBQr, amount parsing, tooltips with `aria-describedby`, tab keyboard handling, grouped addresses, theme toggle, text scaling, dialog initial focus, Boostr room names (shared vectors with Rust, random private rooms) and the Boostr flows in the full app: the Receive, Send and History buttons open `boostr.live/join/<address>`, free-form names, the explanation shown before anything opens, locked wallet, "open straight away", turned off in Settings, and the built-in node and miner: Node and Miner in the menu and on Overview, node details, stopping and starting with a "Starting node" pill and automatic reconnect, disk space choice, the first-launch welcome, solo mining to a wallet address with earnings and log while the wallet stays locked, "Another address" validation, pool mining with an address from the wallet |
+| Accessibility audit | `python3 tools/e2e/a11y_audit.py` | 38 page checks | axe-core WCAG 2.0/2.1/2.2 A+AA on all 16 screens, Miner in pool mode, the Boostr dialog and the first-launch welcome in dark and light mode (mock backend); also fails on uncaught script errors |
 | Screenshot tour | `python3 tools/e2e/screenshots.py '<targets>'` | n/a | Visual review in dark, light, maximum contrast and 150% text |
 
 Every suite above except the screenshot tour runs automatically on each pull request in
 GitHub Actions (`.github/workflows/ci.yml`), together with `cargo fmt --check`, Clippy with
 warnings as errors on Linux, Windows and macOS, and a build with the minimum Rust version.
-The regtest job builds GlobalBoost Core 25.1.0 from source once and caches it. See
-[RELEASING.md](RELEASING.md).
+The regtest job builds GlobalBoost Core 25.1.0 from source once and caches it, then also
+runs the built-in node test and the miner self-test. The node and miner binaries workflow
+(`.github/workflows/sidecars.yml`) builds `globalboostd` and `bsty-miner` for Linux, Windows
+and both kinds of Mac and runs the smoke test on each. See [RELEASING.md](RELEASING.md).
 
 Start the regtest node for the integration test:
 
@@ -48,6 +52,15 @@ and broadcast; the node's mempool and the receiving wallet saw it. This run foun
 fixed three bugs: the self-transfer amount in History, the `final_scriptSig` field name
 when detecting signed inputs, and the dialog focusing its close button instead of the
 password field.
+
+The built-in node and miner were tested the same way in the desktop app on a fresh
+install (no settings, no node data, no GlobalBoost Core installed): the first-launch
+welcome preselected the built-in node, the app started `globalboostd` by itself with
+pruning on, the Node screen showed it running with height, peers, disk use and version,
+and solo mining from Miner to an address typed in by hand found blocks, with the
+hashrate, blocks found, estimate and miner log updating. Closing the window stopped the
+miner and the node cleanly (`Shutdown: done` in the node's log), and the next launch
+started the node again with its data and connected without asking.
 
 ## Where test vectors come from
 

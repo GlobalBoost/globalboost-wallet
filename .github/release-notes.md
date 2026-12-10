@@ -27,5 +27,12 @@ Unless this release says it is signed, the installers are not code signed yet:
 - **macOS** may say the app cannot be checked for malicious software. Open
   **System Settings > Privacy & Security** and choose **Open Anyway** next to GlobalBoost Wallet.
 
-The wallet connects to a GlobalBoost Core node (25.1 or newer) on your computer, on a server
-you run, or over Tor. Keys stay in that node. See **Help and guides** inside the app.
+## Everything included
+
+The wallet is self-contained. It includes its own GlobalBoost node (`globalboostd`) and the
+optimized miner (`bsty-miner`), built from GlobalBoost Core and checked on each system before
+release. On first launch, choose **Built-in node** and the wallet starts it by itself; the first
+download of the blockchain takes a while. You can still use GlobalBoost Core you run yourself.
+
+**Windows:** Windows Security flags CPU miners as "potentially unwanted apps". If the node or
+pool mining does not start, allow them in **Windows Security > Protection history**.

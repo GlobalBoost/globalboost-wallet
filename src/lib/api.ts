@@ -74,8 +74,14 @@ export const api = {
   connectNode: () => call<T.NodeStatus>('connect_node'),
   nodeStatus: () => call<T.NodeStatus>('node_status'),
   detectLocalNode: () => call<T.LocalNodeProbe>('detect_local_node'),
-  startBundledNode: () => call<void>('start_bundled_node'),
+  /** Start the built-in node and use it for the wallet. */
+  startBundledNode: () => call<T.NodeStatus>('start_bundled_node'),
   stopBundledNode: () => call<void>('stop_bundled_node'),
+  /** Restart with the current settings; `rebuild` re-checks every block and downloads old ones again. */
+  restartBundledNode: (rebuild = false) => call<T.NodeStatus>('restart_bundled_node', { rebuild }),
+  nodeDetails: () => call<T.NodeDetails>('node_details'),
+  /** MiB of old blocks the built-in node keeps; 0 keeps every block. */
+  setNodeStorage: (pruneMib: number) => call<void>('set_node_storage', { pruneMib }),
   // wallet
   listWallets: () => call<T.WalletList>('list_wallets'),
   openWallet: (name: string) => call<T.WalletOverview>('open_wallet', { name }),
@@ -88,6 +94,7 @@ export const api = {
   newAddress: (label: string, kind: string, amountSats?: number) => call<T.NewAddress>('new_address', { label, kind, amountSats: amountSats ?? null }),
   setAddressLabel: (address: string, label: string) => call<void>('set_address_label', { address, label }),
   checkAddress: (address: string) => call<T.AddressCheck>('check_address', { address }),
+  listAddresses: () => call<T.WalletAddress[]>('list_addresses'),
   unlockWallet: (passphrase: string, seconds = 300) => call<void>('unlock_wallet', { passphrase, seconds }),
   lockWallet: () => call<void>('lock_wallet'),
   encryptWallet: (passphrase: string) => call<void>('encrypt_wallet', { passphrase }),
@@ -114,7 +121,8 @@ export const api = {
   torApply: () => call<T.TorStatus>('tor_apply'),
   // mining
   minerStatus: () => call<T.MinerStatus>('miner_status'),
-  soloStart: (threads: number, address?: string) => call<void>('solo_start', { threads, address: address ?? null }),
+  /** Returns the address the miner pays to. */
+  soloStart: (threads: number, address?: string) => call<string>('solo_start', { threads, address: address ?? null }),
   soloStop: () => call<void>('solo_stop'),
   poolStart: (config: T.PoolConfig) => call<T.PoolSnapshot>('pool_start', { config }),
   poolStop: () => call<T.PoolSnapshot>('pool_stop'),

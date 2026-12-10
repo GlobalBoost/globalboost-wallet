@@ -20,7 +20,7 @@ export const ARTICLES: Article[] = [
         <p>GlobalBoost Wallet is a desktop app for GlobalBoost (BSTY). Your coins are controlled by private keys. This wallet keeps those keys inside your own GlobalBoost Core node, encrypted with your password, so nobody else holds your money.</p>
         <h2>First steps</h2>
         <ol>
-          <li><strong>Connect to your node.</strong> Install GlobalBoost Core from github.com/GlobalBoost/GlobalBoost-Y, start it, and let it download the blockchain. Then open <em>Settings &gt; Connection</em> and choose <em>Node on this computer</em>.</li>
+          <li><strong>Let the built-in node start.</strong> It is included with the wallet and starts by itself. The first download of the blockchain takes a while; the <em>Node</em> screen shows the progress. (Already run GlobalBoost Core? Choose it in <em>Settings &gt; Connection</em>.)</li>
           <li><strong>Create a wallet</strong> in <em>Wallets</em>. Choose a strong password and write it down on paper.</li>
           <li><strong>Back it up.</strong> In <em>Wallets</em>, select <em>Back up wallet</em> and keep the file on a USB stick stored somewhere safe.</li>
         </ol>
@@ -41,17 +41,17 @@ export const ARTICLES: Article[] = [
     summary: 'Local node, your node elsewhere, or the built-in node.',
     body: (
       <>
-        <p>The wallet needs a GlobalBoost Core node (version 25.1 or newer is recommended). There are three ways:</p>
-        <h2>Node on this computer (recommended)</h2>
+        <p>The wallet needs a GlobalBoost node. There are three ways:</p>
+        <h2>Built-in node (recommended)</h2>
+        <p>Included with the wallet and used by default. Nothing to install; see <em>Using the built-in node</em>.</p>
+        <h2>GlobalBoost Core on this computer</h2>
         <ol>
           <li>Install and start GlobalBoost Core (globalboost-qt or globalboostd).</li>
           <li>Make sure <code>server=1</code> is in <code>globalboost.conf</code> (the Qt app needs it; globalboostd has it on by default).</li>
-          <li>In <em>Settings &gt; Connection</em> choose <em>Node on this computer</em> and select <em>Save and connect</em>. The wallet reads the node's cookie file, so no password is needed.</li>
+          <li>In <em>Settings &gt; Connection</em> choose <em>GlobalBoost Core on this computer</em> and select <em>Save and connect</em>. The wallet reads the node's cookie file, so no password is needed.</li>
         </ol>
         <h2>Your node elsewhere</h2>
         <p>On the node, create a user for the wallet with <code>rpcauth</code> (see the share/rpcauth tool in GlobalBoost Core) and allow your address with <code>rpcallowip</code>. Best is to publish the RPC port as a Tor onion service and connect to the .onion address with Tor on. Plain http over the internet is not encrypted.</p>
-        <h2>Built-in node</h2>
-        <p>If your download includes globalboostd, the wallet can start it for you. Choose how much disk space to use. Pruned nodes keep only recent blocks; they work for the wallet but cannot index Ordinals.</p>
         <h2>Ports</h2>
         <p>Mainnet RPC port 8225 (network port 8226). Testnet 18225, regtest 18443.</p>
       </>
@@ -250,16 +250,68 @@ export const ARTICLES: Article[] = [
   },
   {
     id: 'mining',
-    title: 'Mining',
-    summary: 'Solo and pool mining with your CPU.',
+    title: 'Mining with the included miner',
+    summary: 'Solo or pool mining with your processor. Nothing to download.',
     body: (
       <>
-        <p>GlobalBoost uses yescrypt, which works well on ordinary processors. The wallet includes the optimized miner from bsty-miner.</p>
+        <p>GlobalBoost uses yescrypt, which works well on ordinary processors. The optimized miner is included with the wallet, so there is nothing to download or install. It picks the fastest code for your processor by itself and checks its own results against the wallet's before it mines.</p>
+        <h2>Solo or pool</h2>
         <ul>
-          <li><strong>Solo</strong>: your node builds blocks and you keep the whole reward. With a small share of the network it can take a long time to find one.</li>
-          <li><strong>Pool</strong>: many miners share the work and the rewards. Payouts are smaller but steadier. Enter the pool details from the pool's website.</li>
+          <li><strong>Solo</strong>: your node builds blocks and you keep the whole reward of every block you find. With a small share of the network it can take a long time to find one, and luck decides when. The built-in node does solo mining itself.</li>
+          <li><strong>Pool</strong>: many miners share the work and the rewards. Payouts are smaller but steadier. The wallet runs the included bsty-miner for this; you enter the pool details from the pool's website.</li>
         </ul>
-        <p>Mined coins can be spent after 100 confirmations. Use fewer threads on laptops to keep them cool.</p>
+        <h2>Start mining</h2>
+        <ol>
+          <li>Open <em>Miner</em> in the menu on the left.</li>
+          <li>Choose how many processor threads to use. All of them is fastest; half keeps the computer responsive and cooler.</li>
+          <li>For solo mining, choose where rewards go: a new address in your wallet, an address already in it, or any other BSTY address (for example one on a hardware wallet). Then select <em>Start solo mining</em>.</li>
+          <li>For pool mining, enter the pool address and your user name. <em>Use an address from this wallet</em> fills in an address so the pool pays into your wallet. Then select <em>Start pool mining</em>.</li>
+        </ol>
+        <p>Your wallet can stay locked while mining: making an address to mine to needs no password. Solo mining waits while the node is still downloading the blockchain, so the blocks you find count.</p>
+        <h2>What the numbers mean</h2>
+        <dl className="kv">
+          <dt>Hashrate</dt><dd>How many tries per second your computer makes. More threads, more tries.</dd>
+          <dt>Accepted shares</dt><dd>Pool mining: pieces of work the pool counted for you. The pool pays by these.</dd>
+          <dt>Estimated per day</dt><dd>Your share of the network times the coins mined per day. Solo, it is a long-run average, not a promise.</dd>
+          <dt>Blocks found</dt><dd>Solo mining: blocks your node found. Their reward can be spent after 100 confirmations.</dd>
+        </dl>
+        <h2>Good to know</h2>
+        <ul>
+          <li>Mining uses a lot of power and makes the computer warm. Use fewer threads on laptops.</li>
+          <li>Windows Security flags CPU miners as "potentially unwanted apps". The included node and miner are built from GlobalBoost's open source code. If the node or pool mining does not start, allow them in Windows Security &gt; Protection history.</li>
+          <li>Pool mining connects straight to the pool, not through Tor, so the pool sees your IP address.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'node',
+    title: 'Using the built-in node',
+    summary: 'The node included with the wallet: what it does, disk space, privacy.',
+    body: (
+      <>
+        <p>The wallet is self-contained: it includes its own GlobalBoost node and miner. You do not need to install GlobalBoost-Y or anything else.</p>
+        <h2>What a node does</h2>
+        <p>A node keeps a copy of the GlobalBoost blockchain and checks every block by the network's rules. Your wallet asks your own node about balances and sends payments through it, so no outside server learns your addresses or can show you wrong balances.</p>
+        <h2>How it runs</h2>
+        <ul>
+          <li>The built-in node starts when the wallet opens and stops when it closes. While it starts, the top of the window shows <em>Starting node</em>.</li>
+          <li>The first time, it downloads and checks the whole blockchain. That takes a while; the <em>Node</em> screen shows the progress. You can use the wallet meanwhile, and balances fill in as it catches up.</li>
+          <li>It only makes outgoing connections, so there is no port to open on your router.</li>
+          <li>With Tor on (<em>Settings &gt; Privacy</em>), all of its connections go through Tor and other nodes cannot see your IP address. After changing the Tor setting, restart the node from the <em>Node</em> screen.</li>
+          <li>Starting the node never needs your wallet password.</li>
+        </ul>
+        <h2>Disk space</h2>
+        <p>By default the node keeps about 2 GB of old blocks and deletes older ones after checking them (this is called pruning). It still checks the whole blockchain. Choose <em>Every block</em> on the <em>Node</em> screen if you want to restore an old wallet backup or import an old paper wallet with its history; the node then downloads the old blocks again.</p>
+        <h2>If something goes wrong</h2>
+        <ul>
+          <li>The <em>Node</em> screen explains what happened and shows the node's log.</li>
+          <li><em>Try again</em> starts it again. <em>Rebuild</em> repairs a damaged database by checking every block again; it downloads blocks again and takes a while.</li>
+          <li>If the wallet closed unexpectedly, the node may still be running. The wallet takes it over the next time it opens.</li>
+          <li>If the node is reported missing on Windows, Windows Security may have removed it because it can mine. Allow it in Windows Security &gt; Protection history, or reinstall the wallet.</li>
+        </ul>
+        <h2>Using your own node instead</h2>
+        <p>If you already run GlobalBoost Core, or a node on a server, choose it in <em>Settings &gt; Connection</em>. The built-in node uses its own data folder and its own port, so both can be on the same computer.</p>
       </>
     ),
   },

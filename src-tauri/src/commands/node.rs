@@ -2,8 +2,11 @@ use crate::error::{AppError, AppResult};
 use crate::settings::{Backend, Settings};
 use crate::state::AppState;
 use bsty_chain::Network;
+use bsty_node::{NodeConfig, NodeState};
 use bsty_rpc::{Auth, RpcClient, RpcConfig};
 use serde::Serialize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tauri::State;
 
 #[derive(Debug, Serialize, Default)]
@@ -24,6 +27,9 @@ pub struct NodeStatus {
     pub warnings: Vec<String>,
     pub error: Option<AppError>,
     pub wallet: Option<String>,
+    /// The built-in node is starting up: what it is doing now (for example
+    /// "Loading block index"). The wallet connects as soon as it is ready.
+    pub starting: Option<String>,
 }
 
 fn is_loopback_url(url: &str) -> bool {
@@ -33,19 +39,34 @@ fn is_loopback_url(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// How the built-in node should run with the current settings.
+pub fn bundled_config(state: &AppState, s: &Settings) -> AppResult<NodeConfig> {
+    // With Tor on, the node waits for it: no connection ever goes around Tor.
+    let proxy = state.proxy()?.map(|p| p.trim_start_matches("socks5h://").trim_start_matches("socks5://").to_string());
+    Ok(NodeConfig {
+        binary: state.sidecar("globalboostd"),
+        datadir: state.paths.node_datadir.clone(),
+        network: s.node.network,
+        prune_mib: s.node.prune_mib,
+        proxy,
+        reindex: state.node_reindex_next.load(Ordering::SeqCst),
+    })
+}
+
 /// Build the RPC client the settings describe. Remote nodes go through Tor when it is on;
 /// a node on this computer is reached directly (Tor cannot reach localhost anyway).
 pub fn build_client(state: &AppState, s: &Settings) -> AppResult<(RpcClient, bool)> {
     let params = s.node.network.params();
     let (url, auth) = match s.node.backend {
-        Backend::LocalNode | Backend::BundledNode => {
-            let datadir = if s.node.backend == Backend::BundledNode {
-                state.paths.node_datadir.clone()
-            } else {
-                s.node_datadir(state.paths.home.clone())
-                    .ok_or_else(|| AppError::new("no_datadir", "Choose the GlobalBoost data folder in Settings."))?
-            };
-            let auth = if !s.node.rpc_user.is_empty() && s.node.backend == Backend::LocalNode {
+        Backend::BundledNode => (
+            format!("http://127.0.0.1:{}", bsty_node::bundled_rpc_port(s.node.network)),
+            Auth::Cookie { path: state.paths.node_datadir.join(params.cookie_relative_path()) },
+        ),
+        Backend::LocalNode => {
+            let datadir = s
+                .node_datadir(state.paths.home.clone())
+                .ok_or_else(|| AppError::new("no_datadir", "Choose the GlobalBoost data folder in Settings."))?;
+            let auth = if !s.node.rpc_user.is_empty() {
                 Auth::UserPass { user: s.node.rpc_user.clone(), password: s.node.rpc_password.clone() }
             } else {
                 Auth::Cookie { path: datadir.join(params.cookie_relative_path()) }
@@ -71,9 +92,41 @@ pub fn build_client(state: &AppState, s: &Settings) -> AppResult<(RpcClient, boo
     Ok((client, via_tor))
 }
 
+/// Make sure the built-in node runs. Some(message) while it is still starting.
+async fn ensure_bundled(state: &AppState, s: &Settings) -> AppResult<Option<String>> {
+    let cfg = match bundled_config(state, s) {
+        Ok(c) => c,
+        Err(e) if e.code == "tor_not_ready" => return Ok(Some("Waiting for Tor before starting the node".into())),
+        Err(e) => return Err(e),
+    };
+    let reindex = cfg.reindex;
+    state.node_manager.start(cfg).await?;
+    if reindex {
+        state.node_reindex_next.store(false, Ordering::SeqCst);
+    }
+    match state.node_manager.refresh().await {
+        NodeState::Running => Ok(None),
+        NodeState::Starting { message } => Ok(Some(message)),
+        NodeState::Failed { message } => Err(AppError::new("node_failed", message)),
+        NodeState::Stopped | NodeState::Stopping => Ok(Some("Starting the node".into())),
+    }
+}
+
 #[tauri::command]
 pub async fn connect_node(state: State<'_, AppState>) -> AppResult<NodeStatus> {
     let s = state.settings();
+    if s.node.backend == Backend::BundledNode {
+        if let Some(message) = ensure_bundled(&state, &s).await? {
+            // Not ready yet: the UI keeps asking until it is.
+            *state.rpc.write().unwrap() = None;
+            return Ok(NodeStatus {
+                backend: Some(Backend::BundledNode),
+                network: s.node.network.to_string(),
+                starting: Some(message),
+                ..Default::default()
+            });
+        }
+    }
     let (client, _) = build_client(&state, &s)?;
     let info = client.get_blockchain_info().await?;
     let chain = Network::from_core_chain_name(&info.chain);
@@ -89,7 +142,7 @@ pub async fn connect_node(state: State<'_, AppState>) -> AppResult<NodeStatus> {
     *state.rpc.write().unwrap() = Some(client.clone());
     *state.network.write().unwrap() = s.node.network;
     // Re-open the last wallet, if any.
-    if !s.node.wallet.is_empty() {
+    if !s.node.wallet.is_empty() && state.wallet_name().is_none() {
         if let Err(e) = crate::commands::wallet::open_wallet_inner(&state, &s.node.wallet).await {
             tracing::warn!("could not reopen wallet {}: {}", s.node.wallet, e.message);
         }
@@ -106,6 +159,26 @@ pub async fn node_status(state: State<'_, AppState>) -> Result<NodeStatus, AppEr
         wallet: state.wallet_name(),
         ..Default::default()
     };
+    if s.node.backend == Backend::BundledNode {
+        match state.node_manager.refresh().await {
+            NodeState::Starting { message } => {
+                st.starting = Some(message);
+                return Ok(st);
+            }
+            NodeState::Failed { message } => {
+                st.error = Some(AppError::new("node_failed", message));
+                return Ok(st);
+            }
+            NodeState::Stopped | NodeState::Stopping if state.rpc.read().unwrap().is_none() => {
+                st.error = Some(AppError::new(
+                    "node_stopped",
+                    "The built-in node is not running. Start it on the Node screen.",
+                ));
+                return Ok(st);
+            }
+            _ => {}
+        }
+    }
     let client = match state.node() {
         Ok(c) => c,
         Err(e) => {
@@ -113,7 +186,7 @@ pub async fn node_status(state: State<'_, AppState>) -> Result<NodeStatus, AppEr
             return Ok(st);
         }
     };
-    st.via_tor = s.tor.mode != bsty_tor::TorMode::Off && s.node.backend == Backend::RemoteNode;
+    st.via_tor = s.tor.mode != bsty_tor::TorMode::Off && s.node.backend != Backend::LocalNode;
     match client.get_blockchain_info().await {
         Ok(info) => {
             st.connected = true;
@@ -151,7 +224,7 @@ pub struct LocalNodeProbe {
     pub rpc_port: u16,
 }
 
-/// Help the first-run wizard: is GlobalBoost Core installed and running here?
+/// Help the first-run choice: is GlobalBoost Core installed and running here?
 #[tauri::command]
 pub fn detect_local_node(state: State<'_, AppState>) -> LocalNodeProbe {
     let s = state.settings();
@@ -166,66 +239,150 @@ pub fn detect_local_node(state: State<'_, AppState>) -> LocalNodeProbe {
     }
 }
 
-/// Start the globalboostd bundled with the wallet (lightweight mode: prune optional,
-/// RPC only on localhost, peers over Tor when Tor is on).
+/// Everything the Node screen shows about the built-in node.
+#[derive(Serialize, Default)]
+pub struct NodeDetails {
+    /// globalboostd is included with this copy of the wallet.
+    pub included: bool,
+    /// The wallet is set to use the built-in node.
+    pub in_use: bool,
+    /// stopped, starting, running, stopping or failed
+    pub state: String,
+    /// Progress text while starting, or the reason it failed.
+    pub message: Option<String>,
+    pub network: String,
+    pub datadir: String,
+    pub rpc_port: u16,
+    /// MiB of old blocks kept; 0 keeps every block.
+    pub prune_mib: u32,
+    /// Everything in the node's data folder.
+    pub disk_bytes: u64,
+    /// Block and undo files (what pruning limits).
+    pub blocks_bytes: u64,
+    pub pruned: bool,
+    pub prune_height: Option<u64>,
+    pub blocks: u64,
+    pub headers: u64,
+    pub progress: f64,
+    pub syncing: bool,
+    pub peers: u32,
+    pub peers_out: u32,
+    pub tor: bool,
+    pub version: String,
+    pub uptime_secs: u64,
+    /// The node was already running when the wallet started and was taken over.
+    pub adopted: bool,
+    /// Last lines of the node's log.
+    pub log_tail: Vec<String>,
+}
+
 #[tauri::command]
-pub async fn start_bundled_node(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn node_details(state: State<'_, AppState>) -> AppResult<NodeDetails> {
     let s = state.settings();
-    let bin = state.sidecar("globalboostd");
-    if !bin.exists() {
-        return Err(AppError::new(
-            "no_node_binary",
-            "This build does not include globalboostd. Install GlobalBoost Core and use 'Node on this computer'.",
-        ));
+    let node = &state.node_manager;
+    let st = node.refresh().await;
+    let cfg = node.config().or_else(|| bundled_config(&state, &s).ok());
+    let mut d = NodeDetails {
+        included: state.sidecar("globalboostd").is_file(),
+        in_use: s.node.backend == Backend::BundledNode,
+        network: s.node.network.to_string(),
+        datadir: state.paths.node_datadir.display().to_string(),
+        rpc_port: bsty_node::bundled_rpc_port(s.node.network),
+        prune_mib: s.node.prune_mib,
+        uptime_secs: node.uptime().map(|u| u.as_secs()).unwrap_or(0),
+        adopted: node.adopted(),
+        tor: cfg.as_ref().is_some_and(|c| c.proxy.is_some()),
+        ..Default::default()
+    };
+    (d.state, d.message) = match &st {
+        NodeState::Stopped => ("stopped".into(), None),
+        NodeState::Starting { message } => ("starting".into(), Some(message.clone())),
+        NodeState::Running => ("running".into(), None),
+        NodeState::Stopping => ("stopping".into(), None),
+        NodeState::Failed { message } => ("failed".into(), Some(message.clone())),
+    };
+    if let Some(cfg) = &cfg {
+        d.disk_bytes = bsty_node::folder_size(&cfg.network_dir());
+        d.log_tail = bsty_node::read_log_tail(&cfg.debug_log(), 40);
     }
-    let mut guard = state.bundled_node.lock().await;
-    if let Some(child) = guard.as_mut() {
-        if child.try_wait().ok().flatten().is_none() {
-            return Ok(());
+    if st == NodeState::Running {
+        if let Some(rpc) = cfg.as_ref().and_then(|c| c.rpc_client().ok()) {
+            if let Ok(info) = rpc.call::<serde_json::Value>("getblockchaininfo", serde_json::json!([])).await {
+                d.blocks = info["blocks"].as_u64().unwrap_or(0);
+                d.headers = info["headers"].as_u64().unwrap_or(0);
+                d.progress = info["verificationprogress"].as_f64().unwrap_or(0.0);
+                d.syncing = info["initialblockdownload"].as_bool().unwrap_or(false) || d.headers > d.blocks + 1;
+                d.blocks_bytes = info["size_on_disk"].as_u64().unwrap_or(0);
+                d.pruned = info["pruned"].as_bool().unwrap_or(false);
+                d.prune_height = info["pruneheight"].as_u64();
+            }
+            if let Ok(net) = rpc.get_network_info().await {
+                d.peers = net.connections;
+                d.peers_out = net.connections_out;
+                d.version = net.subversion.trim_matches('/').to_string();
+            }
         }
     }
-    std::fs::create_dir_all(&state.paths.node_datadir)?;
-    let mut args = vec![
-        format!("-datadir={}", state.paths.node_datadir.display()),
-        "-server=1".into(),
-        "-rpcbind=127.0.0.1".into(),
-        "-rpcallowip=127.0.0.1".into(),
-        "-disablewallet=0".into(),
-        "-txindex=0".into(),
-    ];
-    match s.node.network {
-        Network::Testnet => args.push("-testnet".into()),
-        Network::Signet => args.push("-signet".into()),
-        Network::Regtest => args.push("-regtest".into()),
-        Network::Mainnet => {}
+    Ok(d)
+}
+
+/// Start the built-in node and use it for the wallet. Starting it is the easy path,
+/// so it also switches the wallet's connection to it.
+#[tauri::command]
+pub async fn start_bundled_node(state: State<'_, AppState>) -> AppResult<NodeStatus> {
+    {
+        let mut s = state.settings.write().unwrap();
+        if s.node.backend != Backend::BundledNode {
+            s.node.backend = Backend::BundledNode;
+            let _ = s.save(&state.paths.settings_file);
+            *state.rpc.write().unwrap() = None;
+            *state.wallet.write().unwrap() = None;
+        }
     }
-    if s.node.prune_mib > 0 {
-        args.push(format!("-prune={}", s.node.prune_mib.max(550)));
+    connect_node(state).await
+}
+
+/// Shut the built-in node down cleanly. The wallet stays set to use it; it starts again
+/// the next time the wallet opens, or with Start on the Node screen.
+#[tauri::command]
+pub async fn stop_bundled_node(state: State<'_, AppState>) -> AppResult<()> {
+    if state.settings().node.backend == Backend::BundledNode {
+        *state.rpc.write().unwrap() = None;
+        *state.wallet.write().unwrap() = None;
     }
-    if let Some(proxy) = state.proxy()? {
-        let hostport = proxy.trim_start_matches("socks5h://").to_string();
-        args.push(format!("-proxy={hostport}"));
-        args.push("-listen=0".into());
-    }
-    let mut cmd = tokio::process::Command::new(bin);
-    cmd.args(&args).kill_on_drop(false).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    let child = cmd.spawn().map_err(|e| AppError::new("node_start", format!("Could not start globalboostd: {e}")))?;
-    *guard = Some(child);
+    state.node_manager.stop(Duration::from_secs(120)).await;
     Ok(())
 }
 
-/// Ask the bundled node to shut down cleanly (RPC `stop`), then wait for it.
+/// Restart with the current settings (for example after turning Tor on or off).
+/// `rebuild` re-checks every block and downloads old ones again (repairs a damaged
+/// database, and is needed to go back to keeping all blocks).
 #[tauri::command]
-pub async fn stop_bundled_node(state: State<'_, AppState>) -> AppResult<()> {
-    if let Ok(c) = state.node() {
-        let _ = c.call::<serde_json::Value>("stop", serde_json::json!([])).await;
+pub async fn restart_bundled_node(state: State<'_, AppState>, rebuild: Option<bool>) -> AppResult<NodeStatus> {
+    stop_bundled_node(state.clone()).await?;
+    if rebuild.unwrap_or(false) {
+        state.node_reindex_next.store(true, Ordering::SeqCst);
     }
-    let mut guard = state.bundled_node.lock().await;
-    if let Some(mut child) = guard.take() {
-        let waited = tokio::time::timeout(std::time::Duration::from_secs(120), child.wait()).await;
-        if waited.is_err() {
-            let _ = child.start_kill();
-        }
+    start_bundled_node(state).await
+}
+
+/// How many old blocks the built-in node keeps. Going from pruned back to keeping
+/// every block rebuilds the database on the next start.
+#[tauri::command]
+pub async fn set_node_storage(state: State<'_, AppState>, prune_mib: u32) -> AppResult<()> {
+    let prune_mib = if prune_mib == 0 { 0 } else { prune_mib.max(bsty_node::MIN_PRUNE_MIB) };
+    let was = {
+        let mut s = state.settings.write().unwrap();
+        let was = s.node.prune_mib;
+        s.node.prune_mib = prune_mib;
+        s.save(&state.paths.settings_file)?;
+        was
+    };
+    if was > 0 && prune_mib == 0 {
+        state.node_reindex_next.store(true, Ordering::SeqCst);
+    }
+    if state.node_manager.state().is_active() && state.settings().node.backend == Backend::BundledNode {
+        restart_bundled_node(state, None).await?;
     }
     Ok(())
 }

@@ -32,6 +32,7 @@ bsty-miner.workspace = true
 bsty-tor.workspace = true
 bsty-ordinals.workspace = true
 bsty-ai.workspace = true
+bsty-node.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

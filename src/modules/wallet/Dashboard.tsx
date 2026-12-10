@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Coins, Gem, History, Pickaxe, ShieldCheck, Video } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Coins, Cpu, Gem, History, Pickaxe, Server, ShieldCheck, Video } from 'lucide-react';
 import { useApp } from '../../lib/appstate';
 import { api } from '../../lib/api';
 import { formatAmount, timeAgo } from '../../lib/format';
@@ -24,10 +24,17 @@ export function Dashboard() {
     return (
       <>
         <PageHead title="Overview" intro="Welcome to GlobalBoost Wallet." helpTopic="getting-started" onHelp={(t) => navigate('help', { helpTopic: t })} />
-        {!node?.connected && (
+        {node?.starting ? (
+          <Callout kind="info" title="The built-in node is starting">
+            <p>{node.starting}. The wallet connects as soon as it is ready.</p>
+            <Button icon={<Server aria-hidden="true" />} onClick={() => navigate('node')}>Open Node</Button>
+          </Callout>
+        ) : !node?.connected && (
           <Callout kind="caution" title="Not connected to a GlobalBoost node">
             <p>{node?.error?.message ?? 'The wallet needs a GlobalBoost Core node to see your balance and send coins.'}</p>
-            <Button variant="primary" onClick={() => navigate('settings')}>Set up the connection</Button>
+            {settings?.node.backend === 'bundled_node'
+              ? <Button variant="primary" icon={<Server aria-hidden="true" />} onClick={() => navigate('node')}>Open Node</Button>
+              : <Button variant="primary" onClick={() => navigate('settings')}>Set up the connection</Button>}
           </Callout>
         )}
         <div style={{ height: '1.5rem' }} />
@@ -35,6 +42,17 @@ export function Dashboard() {
           <p>Your keys stay in your own GlobalBoost node, encrypted with your password.</p>
           <Button variant="primary" onClick={() => navigate('wallets')}>Go to wallets</Button>
         </Empty>
+        <section className="card row" style={{ marginTop: '1.5rem', gap: '1rem', flexWrap: 'wrap' }} aria-labelledby="nm-card-h">
+          <Server aria-hidden="true" />
+          <div style={{ flex: 1, minWidth: '16rem' }}>
+            <h2 id="nm-card-h" style={{ margin: 0 }}>Node and miner</h2>
+            <p className="muted" style={{ margin: '0.25rem 0 0' }}>Both are included with the wallet. See the node's progress, or mine BSTY with your processor.</p>
+          </div>
+          <div className="btn-row">
+            <Button icon={<Server aria-hidden="true" />} onClick={() => navigate('node')}>Node</Button>
+            <Button icon={<Cpu aria-hidden="true" />} onClick={() => navigate('miner')}>Miner</Button>
+          </div>
+        </section>
         {settings?.boostr.enabled && (
           <section className="card row" style={{ marginTop: '1.5rem', gap: '1rem', flexWrap: 'wrap' }} aria-labelledby="meet-card-h">
             <Video aria-hidden="true" />
@@ -89,7 +107,13 @@ export function Dashboard() {
         </section>
 
         <section className="card" aria-labelledby="node-h">
-          <div className="card-head"><h2 id="node-h">Connection</h2></div>
+          <div className="card-head">
+            <h2 id="node-h">{settings?.node.backend === 'bundled_node' ? 'Built-in node' : 'Connection'}</h2>
+            <div className="btn-row">
+              <Button size="sm" icon={<Server aria-hidden="true" />} onClick={() => navigate('node')} tip="Node status, sync progress and disk space">Node</Button>
+              <Button size="sm" icon={<Cpu aria-hidden="true" />} onClick={() => navigate('miner')} tip="Mine BSTY with this computer. The miner is included.">Miner</Button>
+            </div>
+          </div>
           {node?.connected ? (
             <div className="stack">
               <div>
@@ -103,10 +127,14 @@ export function Dashboard() {
                 <dt>Privacy</dt><dd>{settings?.tor.mode === 'off' ? 'Tor is off' : tor?.state === 'ready' ? 'Tor is on' : 'Tor is starting'}</dd>
               </dl>
             </div>
+          ) : node?.starting ? (
+            <Callout kind="info" title="The built-in node is starting">
+              <p>{node.starting}. The wallet connects as soon as it is ready.</p>
+            </Callout>
           ) : (
             <Callout kind="caution" title="Node offline">
               <p>{node?.error?.message ?? 'Not connected.'}</p>
-              <Button onClick={() => navigate('settings')}>Check connection settings</Button>
+              <Button onClick={() => navigate(settings?.node.backend === 'bundled_node' ? 'node' : 'settings')}>{settings?.node.backend === 'bundled_node' ? 'Open Node' : 'Check connection settings'}</Button>
             </Callout>
           )}
         </section>

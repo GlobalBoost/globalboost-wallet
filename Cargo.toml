@@ -7,6 +7,7 @@ members = [
     "crates/bsty-tor",
     "crates/bsty-ordinals",
     "crates/bsty-ai",
+    "crates/bsty-node",
     "src-tauri",
 ]
 
@@ -25,6 +26,7 @@ bsty-miner = { path = "crates/bsty-miner" }
 bsty-tor = { path = "crates/bsty-tor" }
 bsty-ordinals = { path = "crates/bsty-ordinals" }
 bsty-ai = { path = "crates/bsty-ai" }
+bsty-node = { path = "crates/bsty-node" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

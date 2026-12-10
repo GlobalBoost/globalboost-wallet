@@ -6,7 +6,7 @@ import type { Unit } from './format';
 
 export type Route =
   | 'dashboard' | 'send' | 'receive' | 'coins' | 'history' | 'editor' | 'multisig' | 'wallets'
-  | 'ordinals' | 'paper' | 'studio' | 'miner' | 'meet' | 'settings' | 'help';
+  | 'ordinals' | 'paper' | 'studio' | 'miner' | 'meet' | 'node' | 'settings' | 'help';
 
 /** A Boostr room waiting for the user to confirm (see modules/boostr). */
 export interface MeetTarget {
@@ -28,6 +28,12 @@ interface Ctx {
   setAppearance: (patch: Partial<T.Settings['appearance']>) => Promise<void>;
   node: T.NodeStatus | null;
   refreshNode: () => Promise<void>;
+  /**
+   * Connect to the node the settings describe (starting the built-in node if that is
+   * the choice). Errors go to the caller. While the built-in node is still starting,
+   * keeps checking in the background and opens the wallet once it is ready.
+   */
+  reconnect: () => Promise<T.NodeStatus>;
   wallet: T.WalletOverview | null;
   refreshWallet: () => Promise<void>;
   tor: T.TorStatus | null;
@@ -96,6 +102,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [dataVersion, setDataVersion] = useState(0);
   const [meetTarget, setMeetTarget] = useState<MeetTarget | null>(null);
   const toastId = useRef(1);
+  const connectGen = useRef(0);
 
   const toast = useCallback((kind: Toast['kind'], message: string) => {
     const id = toastId.current++;
@@ -121,6 +128,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setWallet(null);
     }
   }, []);
+
+  const keepConnecting = useCallback(async (gen: number) => {
+    while (gen === connectGen.current) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (gen !== connectGen.current) return;
+      try {
+        const st = await api.connectNode();
+        if (gen !== connectGen.current) return;
+        setNode(st);
+        if (!st.starting) {
+          refreshWallet();
+          setDataVersion((v) => v + 1);
+          return;
+        }
+      } catch {
+        if (gen === connectGen.current) setNode(await api.nodeStatus().catch(() => null));
+        return;
+      }
+    }
+  }, [refreshWallet]);
+
+  const reconnect = useCallback(async () => {
+    const gen = ++connectGen.current;
+    const st = await api.connectNode();
+    setNode(st);
+    if (st.starting) void keepConnecting(gen);
+    else refreshWallet();
+    return st;
+  }, [keepConnecting, refreshWallet]);
 
   const saveSettings = useCallback(async (s: T.Settings) => {
     const saved = await api.saveSettings(s);
@@ -189,8 +225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (s.tor.mode !== 'off') {
           api.torApply().then(setTor).catch((e) => toast('error', e.message));
         }
-        await api.connectNode().then(setNode).catch(async () => setNode(await api.nodeStatus().catch(() => null)));
-        refreshWallet();
+        await reconnect().catch(async () => setNode(await api.nodeStatus().catch(() => null)));
       } catch (e) {
         toast('error', (e as T.AppError).message ?? String(e));
       }
@@ -200,7 +235,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       stop = true;
       unsub.then((u) => u());
     };
-  }, [refreshWallet, toast, setSettings]);
+  }, [refreshWallet, reconnect, toast, setSettings]);
 
   // Keep node and wallet status fresh without blocking the UI.
   useEffect(() => {
@@ -213,12 +248,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, setTor,
+      info, settings, saveSettings, setAppearance, node, refreshNode, reconnect, wallet, refreshWallet, tor, setTor,
       route, navigate, helpTopic, toasts, toast, dismissToast, unit: settings?.appearance.unit ?? 'BSTY',
       requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, bumpData: () => setDataVersion((v) => v + 1),
       requestMeet, meetTarget, closeMeet, launchMeet,
     }),
-    [info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, route, navigate, helpTopic, toasts, toast, dismissToast, requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, requestMeet, meetTarget, closeMeet, launchMeet],
+    [info, settings, saveSettings, setAppearance, node, refreshNode, reconnect, wallet, refreshWallet, tor, route, navigate, helpTopic, toasts, toast, dismissToast, requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, requestMeet, meetTarget, closeMeet, launchMeet],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

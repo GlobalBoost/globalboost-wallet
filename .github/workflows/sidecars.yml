@@ -42,7 +42,10 @@ jobs:
       - name: Core version
         id: ref
         shell: bash
-        run: echo "core=$(tr -d ' \r\n' < src-tauri/binaries/CORE_REF)" >> "$GITHUB_OUTPUT"
+        run: |
+          core=$(tr -d ' \r\n' < src-tauri/binaries/CORE_REF)
+          if [ -z "$core" ]; then echo "::error::src-tauri/binaries/CORE_REF is empty"; exit 1; fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
       - name: Restore earlier build
         id: cache
         uses: actions/cache@v5
