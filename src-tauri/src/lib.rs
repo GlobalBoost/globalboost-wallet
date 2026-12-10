@@ -94,6 +94,7 @@ pub fn run() {
             commands::app::write_text_file,
             commands::app::open_studio_window,
             commands::app::log_tail,
+            commands::boostr::open_boostr_room,
             commands::node::connect_node,
             commands::node::node_status,
             commands::node::detect_local_node,

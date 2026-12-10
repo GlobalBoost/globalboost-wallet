@@ -46,6 +46,7 @@ export interface Settings {
   ordinals: { enabled: boolean; server_url: string; protect_inscriptions: boolean };
   ai: { scope: 'this_computer' | 'local_network'; default_endpoint: string; default_model: string; web_search: boolean; searxng_url: string };
   miner: { threads: number; pool_url: string; pool_user: string; pool_password: string; cpu_priority: number };
+  boostr: { enabled: boolean; confirm_before_open: boolean };
 }
 
 export interface NodeStatus {

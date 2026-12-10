@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-boostr-room"
+description = "Enables the open_boostr_room command without any pre-configured scope."
+commands.allow = ["open_boostr_room"]
+
+[[permission]]
+identifier = "deny-open-boostr-room"
+description = "Denies the open_boostr_room command without any pre-configured scope."
+commands.deny = ["open_boostr_room"]

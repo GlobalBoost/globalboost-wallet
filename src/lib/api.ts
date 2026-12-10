@@ -68,6 +68,8 @@ export const api = {
   writeTextFile: (path: string, contents: string, binaryBase64 = false) => call<void>('write_text_file', { path, contents, binaryBase64 }),
   openStudioWindow: () => call<void>('open_studio_window'),
   logTail: (lines = 200) => call<string>('log_tail', { lines }),
+  /** Opens https://boostr.live/join/<room> in the system browser; returns that link. */
+  openBoostrRoom: (room: string) => call<string>('open_boostr_room', { room }),
   // node
   connectNode: () => call<T.NodeStatus>('connect_node'),
   nodeStatus: () => call<T.NodeStatus>('node_status'),

@@ -163,6 +163,22 @@ impl Default for MinerSettings {
     }
 }
 
+/// Boostr video rooms (https://boostr.live). Rooms open in the system browser.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BoostrSettings {
+    /// Show the Meet on Boostr screen and the call buttons next to addresses.
+    pub enabled: bool,
+    /// Explain what is shared and ask before each room opens.
+    pub confirm_before_open: bool,
+}
+
+impl Default for BoostrSettings {
+    fn default() -> Self {
+        BoostrSettings { enabled: true, confirm_before_open: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Settings {
@@ -174,6 +190,7 @@ pub struct Settings {
     pub ordinals: OrdinalsSettings,
     pub ai: AiSettings,
     pub miner: MinerSettings,
+    pub boostr: BoostrSettings,
 }
 
 impl Settings {

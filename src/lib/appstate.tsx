@@ -1,11 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, on } from './api';
+import { api, on, toAppError } from './api';
+import { cleanRoomName } from './boostr';
 import type * as T from './types';
 import type { Unit } from './format';
 
 export type Route =
   | 'dashboard' | 'send' | 'receive' | 'coins' | 'history' | 'editor' | 'multisig' | 'wallets'
-  | 'ordinals' | 'paper' | 'studio' | 'miner' | 'settings' | 'help';
+  | 'ordinals' | 'paper' | 'studio' | 'miner' | 'meet' | 'settings' | 'help';
+
+/** A Boostr room waiting for the user to confirm (see modules/boostr). */
+export interface MeetTarget {
+  room: string;
+  /** The room name is a BSTY address. */
+  address: boolean;
+}
 
 export interface Toast {
   id: number;
@@ -39,6 +47,15 @@ interface Ctx {
   openEditor: (v: T.PsbtView | null) => void;
   dataVersion: number;
   bumpData: () => void;
+  /**
+   * Open a Boostr room for a name, an address or a link. Shows the explanation dialog
+   * first unless the user turned that off. Never needs the wallet to be unlocked.
+   */
+  requestMeet: (input: string) => void;
+  meetTarget: MeetTarget | null;
+  closeMeet: () => void;
+  /** Open the (clean) room in the browser now, without asking. */
+  launchMeet: (room: string) => Promise<void>;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -77,6 +94,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [unlockPrompt, setUnlockPrompt] = useState<Ctx['unlockPrompt']>(null);
   const [editorPsbt, setEditorPsbt] = useState<T.PsbtView | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
+  const [meetTarget, setMeetTarget] = useState<MeetTarget | null>(null);
   const toastId = useRef(1);
 
   const toast = useCallback((kind: Toast['kind'], message: string) => {
@@ -131,6 +149,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const requestUnlock = useCallback(() => new Promise<boolean>((resolve) => setUnlockPrompt({ resolve: (ok) => { setUnlockPrompt(null); resolve(ok); } })), []);
 
+  const launchMeet = useCallback(async (room: string) => {
+    try {
+      const url = await api.openBoostrRoom(room);
+      toast('success', `Boostr room opened in your browser: ${url.replace(/^https:\/\//, '')}`);
+    } catch (e) {
+      toast('error', toAppError(e).message);
+    }
+  }, [toast]);
+
+  const requestMeet = useCallback((input: string) => {
+    const r = cleanRoomName(input);
+    if (!r.ok) {
+      toast('error', r.error);
+      return;
+    }
+    if (settingsRef.current?.boostr.confirm_before_open === false) void launchMeet(r.room);
+    else setMeetTarget({ room: r.room, address: r.address });
+  }, [toast, launchMeet]);
+
+  const closeMeet = useCallback(() => setMeetTarget(null), []);
+
   const openEditor = useCallback((v: T.PsbtView | null) => {
     setEditorPsbt(v);
     navigate('editor');
@@ -177,8 +216,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, setTor,
       route, navigate, helpTopic, toasts, toast, dismissToast, unit: settings?.appearance.unit ?? 'BSTY',
       requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, bumpData: () => setDataVersion((v) => v + 1),
+      requestMeet, meetTarget, closeMeet, launchMeet,
     }),
-    [info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, route, navigate, helpTopic, toasts, toast, dismissToast, requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion],
+    [info, settings, saveSettings, setAppearance, node, refreshNode, wallet, refreshWallet, tor, route, navigate, helpTopic, toasts, toast, dismissToast, requestUnlock, unlockPrompt, editorPsbt, openEditor, dataVersion, requestMeet, meetTarget, closeMeet, launchMeet],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

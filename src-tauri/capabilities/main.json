@@ -18,6 +18,7 @@
     "allow-write-text-file",
     "allow-open-studio-window",
     "allow-log-tail",
+    "allow-open-boostr-room",
     "allow-connect-node",
     "allow-node-status",
     "allow-detect-local-node",
