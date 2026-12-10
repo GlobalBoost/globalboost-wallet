@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "write_text_file",
     "open_studio_window",
     "log_tail",
+    "open_boostr_room",
     "connect_node",
     "node_status",
     "detect_local_node",

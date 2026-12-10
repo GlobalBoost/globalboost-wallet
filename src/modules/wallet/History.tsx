@@ -6,6 +6,7 @@ import { dateTime, shortId } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { Tx } from '../../lib/types';
 import { Amount, Button, Dialog, Empty, Field, PageHead } from '../../ui';
+import { MeetButton } from '../boostr/MeetParts';
 
 const CAT: Record<string, { label: string; icon: React.ReactNode }> = {
   receive: { label: 'Received', icon: <ArrowDownLeft color="var(--success)" aria-hidden="true" /> },
@@ -72,12 +73,22 @@ export function HistoryView() {
                   <td>
                     <div style={{ fontWeight: 700 }}>{t.label ?? <span className="faint" style={{ fontWeight: 400 }}>No label</span>}</div>
                     <div className="small mono muted">{shortId(t.txid, 10)}</div>
+                    {t.address && <div className="small mono muted nowrap">{t.category === 'send' ? 'To ' : 'Address '}{shortId(t.address, 6)}</div>}
                   </td>
                   <td className="small">{t.confirmations === 0 ? <span style={{ color: 'var(--warning)', fontWeight: 700 }}>Waiting to confirm</span> : `${t.confirmations.toLocaleString()} confirmations`}</td>
                   <td className="amount"><Amount sats={t.amount} unit={unit} sign /></td>
                   <td>
                     <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
                     <Button size="sm" variant="ghost" icon={<Pencil aria-hidden="true" />} aria-label={`Edit label for transaction ${shortId(t.txid)}`} onClick={() => { setEdit(t); setLabel(t.label ?? ''); }} />
+                    {t.address && (
+                      <MeetButton
+                        iconOnly
+                        size="sm"
+                        room={t.address}
+                        label={`Meet on Boostr at address ${shortId(t.address, 6)}`}
+                        tip="Open a Boostr video room named after this transaction's address, in your web browser"
+                      />
+                    )}
                     {t.confirmations === 0 && t.replaceable && t.amount < 0 && (
                       <Button size="sm" icon={<Rocket aria-hidden="true" />} tip="Replace with a higher fee so it confirms sooner (RBF)" onClick={async () => {
                         const rate = Number(window.prompt('New fee rate in sat/vB (must be higher than before):', '5'));

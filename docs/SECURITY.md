@@ -11,6 +11,7 @@
 | Malicious inscription content | Served from a separate scheme with a strict CSP and `nosniff`; HTML only in `sandbox="allow-scripts"` iframes; SVG only as images; size cap 8 MB. |
 | AI prompts leaking | Model servers must be on this computer (or the user's LAN when allowed); the Studio window's CSP allows only localhost; web search is opt-in. |
 | A compromised web page inside the app | Window capabilities: the Studio window can call no commands; the main window only the listed ones. |
+| Leaving the wallet for video calls | Boostr rooms open in the system browser, never inside the wallet window, so camera and microphone permissions stay with the browser. The only command involved builds `https://boostr.live/join/<name>` itself and accepts only names made of letters, digits, `-` and `_`, so the UI cannot use it to open any other site. A dialog explains what Boostr can see before each room opens; rooms can be turned off in Settings. |
 | Typos in addresses | Checksums verified as you type; Bitcoin and other-network addresses rejected with clear messages; addresses shown in groups of four. |
 
 ## Recommendations for users
@@ -30,6 +31,9 @@
 * `freezePrototype` is off because a UI dependency writes to `Object.prototype`;
   re-enable it once dependencies allow.
 * Strings holding passwords are not zeroized in the UI's JavaScript memory.
+* A Boostr room at an address shows Boostr that address together with your IP address, and
+  anyone who knows the address can join. The browser does not use the wallet's Tor setting.
+  The app says so before the room opens; private rooms avoid both.
 
 ## Reporting a vulnerability
 

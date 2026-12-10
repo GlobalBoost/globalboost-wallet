@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Bot, Eye, Gem, Network as NetIcon, Plug, Save, ShieldCheck, Stethoscope } from 'lucide-react';
+import { Bot, Eye, Gem, Network as NetIcon, Plug, Save, ShieldCheck, Stethoscope, Video } from 'lucide-react';
 import { useApp } from '../../lib/appstate';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import type { Settings } from '../../lib/types';
 import { Button, Callout, Field, PageHead, Pill, Progress, Segmented, TabPanel, Tabs } from '../../ui';
 
-type Tab = 'connection' | 'privacy' | 'appearance' | 'ordinals' | 'ai' | 'diagnostics';
+type Tab = 'connection' | 'privacy' | 'appearance' | 'ordinals' | 'ai' | 'boostr' | 'diagnostics';
 
 export function SettingsView() {
   const { settings, saveSettings, toast, navigate, setTor, tor, refreshNode, refreshWallet, info, setAppearance } = useApp();
@@ -77,6 +77,7 @@ export function SettingsView() {
           { id: 'appearance', label: 'Appearance and reading', icon: <Eye aria-hidden="true" /> },
           { id: 'ordinals', label: 'Ordinals', icon: <Gem aria-hidden="true" /> },
           { id: 'ai', label: 'AI Studio', icon: <Bot aria-hidden="true" /> },
+          { id: 'boostr', label: 'Boostr', icon: <Video aria-hidden="true" /> },
           { id: 'diagnostics', label: 'Diagnostics', icon: <Stethoscope aria-hidden="true" /> },
         ]}
       />
@@ -240,6 +241,17 @@ export function SettingsView() {
             {draft.ai.web_search && (
               <Field label="SearxNG address" htmlFor="sx" hint="Your own or a trusted SearxNG instance with JSON output enabled."><input id="sx" className="input mono" value={draft.ai.searxng_url} onChange={(e) => set('ai', { searxng_url: e.target.value })} /></Field>
             )}
+            <div><Button variant="primary" icon={<Save aria-hidden="true" />} busy={busy === 'save'} onClick={() => save()}>Save</Button></div>
+          </section>
+        </TabPanel>
+      )}
+
+      {tab === 'boostr' && (
+        <TabPanel id="boostr">
+          <section className="card stack">
+            <p className="muted" style={{ margin: 0 }}>Boostr.live video rooms let you call other GlobalBoost users. Rooms open in your web browser, nothing is installed, and the wallet does not need to be unlocked.</p>
+            <label className="check"><input type="checkbox" checked={draft.boostr.enabled} onChange={(e) => set('boostr', { enabled: e.target.checked })} /><span><strong>Show Boostr video rooms</strong><br /><span className="muted">The Meet on Boostr screen and the Meet buttons next to addresses on Receive, Send and History.</span></span></label>
+            <label className="check"><input type="checkbox" checked={draft.boostr.confirm_before_open} disabled={!draft.boostr.enabled} onChange={(e) => set('boostr', { confirm_before_open: e.target.checked })} /><span><strong>Explain and ask before opening a room</strong> (recommended)<br /><span className="muted">Shows the room link, what Boostr can see, and what happens when the room opens.</span></span></label>
             <div><Button variant="primary" icon={<Save aria-hidden="true" />} busy={busy === 'save'} onClick={() => save()}>Save</Button></div>
           </section>
         </TabPanel>

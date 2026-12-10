@@ -1,0 +1,32 @@
+{
+  "comment": "Shared by src/lib/boostr.test.ts (the UI cleans names up) and src-tauri/src/commands/boostr.rs (the backend accepts only clean names). room is null when the input cannot become a room name.",
+  "vectors": [
+    { "input": "Team-Sync", "room": "Team-Sync", "address": false },
+    { "input": "Team Sync", "room": "Team-Sync", "address": false },
+    { "input": "  team   sync  ", "room": "team-sync", "address": false },
+    { "input": "Bruce's room!", "room": "Bruces-room", "address": false },
+    { "input": "Café de l'Été", "room": "Cafe-de-lEte", "address": false },
+    { "input": "q4/planning: final", "room": "q4-planning-final", "address": false },
+    { "input": "room?x=1#y", "room": "room-x-1-y", "address": false },
+    { "input": "../../etc/passwd", "room": "etc-passwd", "address": false },
+    { "input": "%2F%2E", "room": "2F-2E", "address": false },
+    { "input": "--hello--", "room": "hello", "address": false },
+    { "input": "_under_score_", "room": "under_score", "address": false },
+    { "input": "🎉 party 🎉", "room": "party", "address": false },
+    { "input": "https://boostr.live/join/Team-Sync", "room": "Team-Sync", "address": false },
+    { "input": "boostr.live/Team-Sync", "room": "Team-Sync", "address": false },
+    { "input": "https://www.boostr.live/join/My Room", "room": "My-Room", "address": false },
+    { "input": "YEttXw73ax47DKexuaa5CB4vSoPWYAcHZB", "room": "YEttXw73ax47DKexuaa5CB4vSoPWYAcHZB", "address": true },
+    { "input": "y21tKDGXELrLAEGP1jV3EtqKn1WAGMgqpj", "room": "y21tKDGXELrLAEGP1jV3EtqKn1WAGMgqpj", "address": true },
+    { "input": "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu", "room": "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu", "address": true },
+    { "input": "GB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K2J3WSU", "room": "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu", "address": true },
+    { "input": "gb1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqjyrlsq", "room": "gb1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqjyrlsq", "address": true },
+    { "input": "globalboost:GB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K2J3WSU?amount=12.5&label=Rent", "room": "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu", "address": true },
+    { "input": " gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu\n", "room": "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu", "address": true },
+    { "input": "", "room": null, "address": false },
+    { "input": "   ", "room": null, "address": false },
+    { "input": "日本語", "room": null, "address": false },
+    { "input": "!!!", "room": null, "address": false },
+    { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "room": null, "address": false }
+  ]
+}

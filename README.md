@@ -31,6 +31,7 @@
 | **Paper wallets** | The BSTY Paper Wallet tools, fully offline: single, print, BIP38, bulk, brain, vanity, split keys and key checking (old GlobalBoost-Y keys too). |
 | **Private AI Studio** | Chat with and compare AI models running on your own computer (Ollama, LM Studio, llama.cpp); the full GlobalBoost Studio opens in an isolated window. |
 | **Mining** | Solo with GlobalBoost Core's built-in yescrypt miner or pool mining with bsty-miner. |
+| **Meet on Boostr** | Video call other users in a Boostr.live room: start a private room, join any room by name, or meet at a BSTY address from Receive, Send or History. Rooms open in your browser, where Boostr asks you to turn on your microphone and audio before you join. |
 | **Easy on the eyes** | Dark by default with a one-click light mode, large Atkinson Hyperlegible text (90% to 200%), maximum contrast, reduced motion, full keyboard use and screen-reader labels. Audited with axe-core: 0 WCAG A/AA violations in both themes. |
 
 | | | |
@@ -38,6 +39,7 @@
 | ![Send with coin control](docs/screenshots/send.png) | ![Transaction editor](docs/screenshots/editor.png) | ![Coins](docs/screenshots/coins.png) |
 | ![Ordinals inscription](docs/screenshots/ordinals.png) | ![Paper wallet](docs/screenshots/paper-wallet.png) | ![Private AI Studio](docs/screenshots/ai-studio.png) |
 | ![Light mode](docs/screenshots/overview-light.png) | ![Maximum contrast](docs/screenshots/high-contrast.png) | ![150% text](docs/screenshots/large-text.png) |
+| ![Meet on Boostr](docs/screenshots/boostr-meet.png) | ![Boostr room explanation](docs/screenshots/boostr-dialog.png) | ![Meet buttons in History](docs/screenshots/boostr-history.png) |
 
 ## Quick start (users)
 
@@ -91,8 +93,8 @@ npm run dev:mock         # http://127.0.0.1:5173
 ### Tests
 
 ```sh
-cargo test --workspace   # 66 Rust unit tests (+ a regtest test that skips without a node)
-npm test                 # 22 TypeScript tests (incl. published BIP38 vectors)
+cargo test --workspace   # 69 Rust unit tests (+ a regtest test that skips without a node)
+npm test                 # 63 TypeScript tests (incl. published BIP38 vectors)
 npx tsc --noEmit         # type check
 ```
 
@@ -138,6 +140,7 @@ tools/             test vector generator, e2e scripts
 * [Testing](docs/TESTING.md)
 * [Security model](docs/SECURITY.md)
 * [Releasing](docs/RELEASING.md)
+* Video rooms on Boostr: in the app, *Help and guides > Video rooms on Boostr*
 
 ## Related GlobalBoost projects
 

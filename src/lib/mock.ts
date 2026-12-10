@@ -41,7 +41,16 @@ let settings: T.Settings = {
   ordinals: { enabled: true, server_url: 'https://ordpool.globalboost.ai', protect_inscriptions: true },
   ai: { scope: 'this_computer', default_endpoint: 'http://localhost:11434/v1', default_model: 'globalboost-1', web_search: false, searxng_url: '' },
   miner: { threads: 4, pool_url: '', pool_user: '', pool_password: 'x', cpu_priority: 0 },
+  boostr: { enabled: true, confirm_before_open: true },
 };
+
+/** Boostr links the pretend backend was asked to open (the mock never opens a browser). */
+export const boostrOpened: string[] = [];
+/** Test helper: Boostr settings back to their defaults and no rooms opened. */
+export function resetMockBoostr() {
+  settings.boostr = { enabled: true, confirm_before_open: true };
+  boostrOpened.length = 0;
+}
 
 
 let utxos: T.Utxo[] = [
@@ -315,6 +324,14 @@ const handlers: Record<string, (a: any) => unknown> = {
   },
   ai_cancel: (a) => { cancelled.add(a.jobId); },
   open_studio_window: () => undefined,
+  // Same rules as src-tauri/src/commands/boostr.rs.
+  open_boostr_room: (a) => {
+    if (!settings.boostr.enabled) throw { code: 'boostr_off', message: 'Boostr rooms are turned off. Turn them on in Settings > Boostr.' };
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(a.room)) throw { code: 'bad_room', message: 'Room names can use letters A to Z, numbers, dashes and underscores, up to 80 characters.' };
+    const url = `https://boostr.live/join/${a.room}`;
+    boostrOpened.push(url);
+    return url;
+  },
   read_text_file: () => '',
   write_text_file: () => undefined,
 };

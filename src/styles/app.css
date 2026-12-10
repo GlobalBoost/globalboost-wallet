@@ -293,3 +293,12 @@ table.table { width: 100%; border-collapse: collapse; }
 .text-size .label { font-size: 0.85rem; color: var(--text-muted); font-weight: 700; margin-right: var(--space-1); }
 .field > .row > label { font-weight: 700; }
 .check input[type='checkbox'] { appearance: auto; }
+
+/* Boostr video rooms */
+.meet-points { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.meet-points li { display: grid; grid-template-columns: 1.5rem 1fr; gap: var(--space-3); align-items: start; }
+.meet-points li > svg { width: 1.4rem; height: 1.4rem; margin-top: 0.15rem; color: var(--accent); }
+.meet-room { margin-bottom: var(--space-4); }
+.meet-link { overflow-wrap: anywhere; }
+.meet-action { display: grid; gap: var(--space-2); justify-items: start; }
+.meet-action p { margin: 0; }

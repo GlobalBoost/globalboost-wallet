@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Coins, Gem, History, Pickaxe, ShieldCheck } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Circle, Coins, Gem, History, Pickaxe, ShieldCheck, Video } from 'lucide-react';
 import { useApp } from '../../lib/appstate';
 import { api } from '../../lib/api';
 import { formatAmount, timeAgo } from '../../lib/format';
@@ -35,6 +35,16 @@ export function Dashboard() {
           <p>Your keys stay in your own GlobalBoost node, encrypted with your password.</p>
           <Button variant="primary" onClick={() => navigate('wallets')}>Go to wallets</Button>
         </Empty>
+        {settings?.boostr.enabled && (
+          <section className="card row" style={{ marginTop: '1.5rem', gap: '1rem', flexWrap: 'wrap' }} aria-labelledby="meet-card-h">
+            <Video aria-hidden="true" />
+            <div style={{ flex: 1, minWidth: '16rem' }}>
+              <h2 id="meet-card-h" style={{ margin: 0 }}>Meet on Boostr</h2>
+              <p className="muted" style={{ margin: '0.25rem 0 0' }}>Video rooms work without a wallet: start a private room or join one by name.</p>
+            </div>
+            <Button onClick={() => navigate('meet')}>Open Meet on Boostr</Button>
+          </section>
+        )}
       </>
     );
   }
@@ -67,6 +77,9 @@ export function Dashboard() {
           <div className="btn-row">
             <Button variant="primary" size="lg" icon={<ArrowUpRight aria-hidden="true" />} onClick={() => navigate("send")}>Send</Button>
             <Button size="lg" icon={<ArrowDownLeft aria-hidden="true" />} onClick={() => navigate('receive')}>Receive</Button>
+            {settings?.boostr.enabled && (
+              <Button size="lg" icon={<Video aria-hidden="true" />} tip="Video call other GlobalBoost users in a Boostr.live room. Opens in your web browser." onClick={() => navigate('meet')}>Meet on Boostr</Button>
+            )}
           </div>
           {wallet.frozen_count > 0 && (
             <p className="muted small" style={{ marginTop: '1rem', marginBottom: 0 }}>

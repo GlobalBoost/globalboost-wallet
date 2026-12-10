@@ -264,6 +264,41 @@ export const ARTICLES: Article[] = [
     ),
   },
   {
+    id: 'boostr',
+    title: 'Video rooms on Boostr',
+    summary: 'Call or meet people in a Boostr.live room, by name or at a BSTY address.',
+    body: (
+      <>
+        <p>Boostr.live is GlobalBoost's video calling service. The wallet can open a Boostr room for you in your web browser. Nothing is installed, no account is needed, and your wallet can stay locked.</p>
+        <h2>Start or join a room</h2>
+        <ol>
+          <li>Open <em>Meet on Boostr</em> in the menu on the left.</li>
+          <li>To meet privately, select <em>Start a private room</em>. The wallet makes a name that is hard to guess. Select <em>Copy room link</em> and send the link to the people you want to meet.</li>
+          <li>To join someone else's room, type its name under <em>Join a room</em>, or paste the Boostr link they sent you, and select <em>Join room</em>.</li>
+          <li>Check the room link in the window that appears, then select <em>Open in my browser</em>.</li>
+        </ol>
+        <p>Room names use letters, numbers, dashes and underscores. Spaces and other symbols become dashes, so <code>Team sync!</code> becomes <code>Team-sync</code>. Capital letters count: <code>Team-Sync</code> and <code>team-sync</code> are different rooms. Type the name exactly as the others did, or simply share the link. Private room names use only small letters and numbers, so they are easy to type.</p>
+        <h2>Rooms at an address</h2>
+        <p>Every BSTY address can be a meeting place. The address itself is the room name, so its room is <code>boostr.live/join/</code> followed by the address. You will find <em>Meet on Boostr</em> buttons on <em>Receive</em> (your new address), on <em>Send</em> (the address you are paying) and next to each transaction in <em>History</em>.</p>
+        <p>A good use: before a large payment, call the address you are paying and read it back to each other. Malware that swaps copied addresses cannot fake the person on the call.</p>
+        <p>Addresses that start with gb1 always use small letters in the room name, however they were pasted, so everyone reaches the same room. Addresses that start with Y, X or y keep their capital letters exactly.</p>
+        <p>Addresses are public, so anyone who knows the address can join its room. Boostr also sees the address and your IP address, which could link the two. For private conversations, use a private room.</p>
+        <h2>Microphone, audio and other people</h2>
+        <ul>
+          <li>When the room opens, Boostr asks you to turn on your microphone and audio before it lets you in. Nothing turns on until you allow it.</li>
+          <li>Several people can join the same room. Everyone with the link can come in.</li>
+          <li>Close the browser tab to leave the room.</li>
+        </ul>
+        <h2>Privacy</h2>
+        <ul>
+          <li>Only the room name goes to Boostr. Your keys, balance and wallet are never shared.</li>
+          <li>The room opens in your web browser, which connects to Boostr directly. It does not use the wallet's Tor setting.</li>
+          <li>To hide the Meet screen and buttons, or to skip the explanation before each room, open <em>Settings &gt; Boostr</em>.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
     id: 'accessibility',
     title: 'Reading comfort and keyboard',
     summary: 'Text size, contrast, themes and shortcuts.',

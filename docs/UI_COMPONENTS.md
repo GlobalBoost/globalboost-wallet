@@ -132,4 +132,4 @@ Searchable list of guides with a reading pane: getting started, connecting a nod
 ## Verification
 
 * `npx vitest run` includes component tests for tooltips, tabs, grouped addresses, theme toggle and text scaling.
-* axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on all 14 screens in dark and light mode: **0 violations**. See `docs/TESTING.md`.
+* axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on all 15 screens and the Boostr dialog in dark and light mode: **0 violations**. See `docs/TESTING.md`.

@@ -8,6 +8,7 @@ import { formatAmount, parseAmount } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { Network, Utxo } from '../../lib/types';
 import { Amount, Button, Callout, Chunked, Empty, Field, PageHead, Segmented } from '../../ui';
+import { MeetAction } from '../boostr/MeetParts';
 
 interface Row { id: number; address: string; amount: string; sendAll: boolean; label: string }
 
@@ -61,9 +62,17 @@ function RecipientRow({ row, index, onChange, onRemove, network, unit, canRemove
         />
       </Field>
       {row.address && !check.error && (
-        <div className="addr-box" aria-label="Address you entered, in groups of four">
-          <Chunked value={row.address.trim()} />
-        </div>
+        <>
+          <div className="addr-box" aria-label="Address you entered, in groups of four">
+            <Chunked value={row.address.trim()} />
+          </div>
+          <MeetAction
+            room={row.address.trim()}
+            size="sm"
+            label="Call this address on Boostr"
+            explain="Talk to the person on video before you pay, for example to read the address back to each other. Opens Boostr.live in your web browser."
+          />
+        </>
       )}
       <div className="grid grid-2">
         <Field label={`Amount (${unit})`} htmlFor={`amt-${row.id}`} error={amountError}>

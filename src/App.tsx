@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowDownLeft, ArrowUpRight, BookOpen, Bot, CheckCircle2, Coins, Cpu, FileText, Gem, History, Home, Info,
-  KeyRound, Lock, Minus, Moon, Plus, Printer, Settings as SettingsIcon, Shield, ShieldCheck, Sun, Unlock, Users, Wallet, X, XCircle,
+  KeyRound, Lock, Minus, Moon, Plus, Printer, Settings as SettingsIcon, Shield, ShieldCheck, Sun, Unlock, Users, Video, Wallet, X, XCircle,
 } from 'lucide-react';
 import { useApp, type Route } from './lib/appstate';
 import { api } from './lib/api';
@@ -20,6 +20,8 @@ import { Studio } from './modules/studio/Studio';
 import { Miner } from './modules/miner/Miner';
 import { SettingsView } from './modules/settings/Settings';
 import { Help } from './modules/help/Help';
+import { Meet } from './modules/boostr/Meet';
+import { BoostrDialog } from './modules/boostr/MeetParts';
 
 interface NavItem { id: Route; label: string; icon: ReactNode; tip: string; key?: string }
 
@@ -44,6 +46,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { id: 'paper', label: 'Paper wallet', icon: <Printer aria-hidden="true" />, tip: 'Make offline paper wallets. Works without any connection.', key: '8' },
       { id: 'studio', label: 'Private AI Studio', icon: <Bot aria-hidden="true" />, tip: 'Chat with AI models running on your own computer', key: '9' },
       { id: 'miner', label: 'Mining', icon: <Cpu aria-hidden="true" />, tip: 'Mine BSTY with your CPU, solo or with a pool' },
+      { id: 'meet', label: 'Meet on Boostr', icon: <Video aria-hidden="true" />, tip: 'Video call other people in a Boostr.live room. Opens in your web browser.' },
     ],
   },
 ];
@@ -149,6 +152,7 @@ function Page({ route }: { route: Route }) {
     case 'paper': return <PaperWallet />;
     case 'studio': return <Studio />;
     case 'miner': return <Miner />;
+    case 'meet': return <Meet />;
     case 'settings': return <SettingsView />;
     case 'help': return <Help />;
   }
@@ -156,7 +160,7 @@ function Page({ route }: { route: Route }) {
 
 const TITLES: Record<Route, string> = {
   dashboard: 'Overview', send: 'Send', receive: 'Receive', coins: 'Coins', history: 'History', editor: 'Transaction editor',
-  multisig: 'Multisig', wallets: 'Wallets', ordinals: 'Ordinals', paper: 'Paper wallet', studio: 'Private AI Studio', miner: 'Mining',
+  multisig: 'Multisig', wallets: 'Wallets', ordinals: 'Ordinals', paper: 'Paper wallet', studio: 'Private AI Studio', miner: 'Mining', meet: 'Meet on Boostr',
   settings: 'Settings', help: 'Help',
 };
 
@@ -200,7 +204,7 @@ export function App() {
           {NAV.map((g) => (
             <div key={g.group} role="group" aria-labelledby={`nav-${g.group}`}>
               <div className="nav-group" id={`nav-${g.group}`}>{g.group}</div>
-              {g.items.map((it) => (
+              {g.items.filter((it) => it.id !== 'meet' || settings?.boostr.enabled !== false).map((it) => (
                 <Tip key={it.id} text={it.tip + (it.key ? ` (Ctrl+${it.key})` : '')}>
                   <button className="nav-item" aria-current={route === it.id ? 'page' : undefined} onClick={() => navigate(it.id)}>
                     {it.icon}
@@ -257,6 +261,7 @@ export function App() {
         <Page route={route} />
       </main>
       <UnlockDialog />
+      <BoostrDialog />
       <Toasts />
     </div>
   );

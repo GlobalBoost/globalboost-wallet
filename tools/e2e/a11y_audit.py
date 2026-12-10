@@ -9,7 +9,7 @@ import os
 AXE = open(os.path.join(os.path.dirname(__file__), '../../node_modules/axe-core/axe.min.js')).read()
 URL = os.environ.get('GBW_URL', 'http://127.0.0.1:4173/')
 CHROME = os.environ.get('CHROME')
-PAGES = ["Overview","Send","Receive","Coins","History","Transaction editor","Multisig","Wallets","Ordinals","Paper wallet","Private AI Studio","Mining","Settings","Help and guides"]
+PAGES = ["Overview","Send","Receive","Coins","History","Transaction editor","Multisig","Wallets","Ordinals","Paper wallet","Private AI Studio","Mining","Meet on Boostr","Settings","Help and guides"]
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch()
@@ -29,6 +29,15 @@ async def main():
                 await page.add_script_tag(content=AXE)
                 r = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
                 results[f"{theme}:{name}"] = r
+            # The Boostr explanation dialog, opened from the Meet screen.
+            await page.locator("nav.nav").get_by_role("button", name=re.compile("^Meet on Boostr")).click()
+            await page.wait_for_timeout(500)
+            await page.locator("#meet-addr").fill("gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu")
+            await page.get_by_role("button", name="Meet at this address").click()
+            await page.wait_for_timeout(700)
+            await page.add_script_tag(content=AXE)
+            results[f"{theme}:Boostr dialog"] = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
+            await page.keyboard.press("Escape")
         await b.close()
         total = 0
         for k,v in results.items():
