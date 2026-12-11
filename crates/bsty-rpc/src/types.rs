@@ -285,7 +285,7 @@ pub struct FeeEstimate {
 
 impl FeeEstimate {
     pub fn sat_per_vbyte(&self) -> Option<f64> {
-        self.feerate.map(|r| r * 100_000_000.0 / 1000.0)
+        self.feerate.map(|r| ((r * 100_000_000.0 / 1000.0) * 100.0).round() / 100.0)
     }
 }
 
