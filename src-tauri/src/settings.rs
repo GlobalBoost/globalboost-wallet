@@ -106,6 +106,11 @@ pub struct OrdinalsSettings {
     pub server_url: String,
     /// Freeze UTXOs that hold inscriptions so normal sends never spend them.
     pub protect_inscriptions: bool,
+    /// Refuse to broadcast inscription transactions unless the node reaches its peers
+    /// only through Tor (so the network cannot link them to this computer's IP address).
+    pub broadcast_tor_only: bool,
+    /// Sats sent along with each new inscription.
+    pub default_postage: u64,
 }
 
 impl Default for OrdinalsSettings {
@@ -114,6 +119,8 @@ impl Default for OrdinalsSettings {
             enabled: true,
             server_url: bsty_ordinals::client::DEFAULT_ORDPOOL_URL.into(),
             protect_inscriptions: true,
+            broadcast_tor_only: false,
+            default_postage: bsty_ordinals::transfer::DEFAULT_POSTAGE,
         }
     }
 }
@@ -232,6 +239,8 @@ impl Settings {
             a.unit = "BSTY".into();
         }
         self.miner.cpu_priority = self.miner.cpu_priority.min(5);
+        self.ordinals.default_postage =
+            self.ordinals.default_postage.clamp(bsty_ordinals::transfer::DUST_LIMIT, 1_000_000);
         if self.node.prune_mib > 0 {
             self.node.prune_mib = self.node.prune_mib.max(bsty_node::MIN_PRUNE_MIB);
         }

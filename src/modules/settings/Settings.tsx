@@ -228,6 +228,10 @@ export function SettingsView() {
               </Callout>
             )}
             <label className="check"><input type="checkbox" checked={draft.ordinals.protect_inscriptions} onChange={(e) => set('ordinals', { protect_inscriptions: e.target.checked })} /><span><strong>Protect inscriptions</strong> (recommended)<br /><span className="muted">Coins holding inscriptions are frozen so ordinary payments never spend them.</span></span></label>
+            <label className="check"><input type="checkbox" checked={draft.ordinals.broadcast_tor_only} onChange={(e) => set('ordinals', { broadcast_tor_only: e.target.checked })} /><span><strong>Only broadcast inscriptions over Tor</strong><br /><span className="muted">Refuse to send commit and reveal transactions unless the node reaches its peers only through Tor, so nobody can link your inscriptions to your IP address. With the built-in node, turn on Tor on the Privacy tab.</span></span></label>
+            <Field label="Default postage" htmlFor="ordpostage" hint="Sats that travel with each new inscription (at least 546). 10,000 is the usual amount.">
+              <div className="input-group" style={{ maxWidth: '14rem' }}><input id="ordpostage" className="input num" inputMode="numeric" value={String(draft.ordinals.default_postage)} onChange={(e) => set('ordinals', { default_postage: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /><span className="input-suffix">sats</span></div>
+            </Field>
             <div><Button variant="primary" icon={<Save aria-hidden="true" />} busy={busy === 'save'} onClick={() => save()}>Save</Button></div>
           </section>
         </TabPanel>

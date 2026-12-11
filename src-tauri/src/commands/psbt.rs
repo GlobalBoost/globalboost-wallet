@@ -47,6 +47,25 @@ pub struct InscriptionFlow {
     pub to_own_wallet: bool,
 }
 
+/// An inscription this transaction creates (an envelope in a script-path spend, signed or
+/// still waiting in `tap_scripts`) and the output it lands in.
+#[derive(Serialize, Clone)]
+pub struct NewInscription {
+    pub input: usize,
+    pub content_type: Option<String>,
+    pub size: u64,
+    /// Encrypted (private note).
+    pub sealed: bool,
+    pub parents: Vec<String>,
+    pub delegate: Option<String>,
+    /// "output", "fee" or "unknown" (an input value is missing).
+    pub to: String,
+    pub output_index: Option<usize>,
+    pub to_own_wallet: bool,
+    /// True once the input is signed: the content is in the witness.
+    pub revealed: bool,
+}
+
 #[derive(Serialize, Clone)]
 pub struct Warning {
     /// "danger", "caution" or "info"
@@ -69,8 +88,53 @@ pub struct PsbtView {
     pub replaceable: bool,
     pub locktime: u64,
     pub inscription_flows: Vec<InscriptionFlow>,
+    pub new_inscriptions: Vec<NewInscription>,
     pub warnings: Vec<Warning>,
     pub sending_total: Amount,
+}
+
+/// Envelopes in a PSBT and where ord would put each new inscription.
+fn new_inscriptions(psbt: &str, inputs: &[InputView], outputs: &[OutputView]) -> Vec<NewInscription> {
+    use bsty_ordinals::envelope::{parse_leaf, tapscript};
+    let Ok(p) = bsty_ordinals::inscribe::psbt_from_base64(psbt) else { return vec![] };
+    let out_values: Vec<u64> = outputs.iter().map(|o| o.amount.to_sat() as u64).collect();
+    let total_out: u64 = out_values.iter().sum();
+    let mut found = Vec::new();
+    for (i, inp) in p.inputs.iter().enumerate() {
+        let (list, revealed) = match inp.final_script_witness.as_ref().and_then(tapscript) {
+            Some(script) => (parse_leaf(script), true),
+            None => (inp.tap_scripts.values().flat_map(|(script, _)| parse_leaf(script)).collect(), false),
+        };
+        // Sats before this input, when every earlier input's value is known.
+        let start: Option<u64> =
+            inputs[..i.min(inputs.len())].iter().try_fold(0u64, |a, x| Some(a + x.amount?.to_sat() as u64));
+        for ins in list {
+            let abs = ins.pointer.filter(|p| *p < total_out).or(start);
+            let (to, output_index) = match abs {
+                None => ("unknown", None),
+                Some(abs) => {
+                    match satflow::destination(&[abs + 1], &out_values, InscribedSat { input_index: 0, offset: abs }) {
+                        Ok(Destination::Output { index, .. }) => ("output", Some(index)),
+                        _ => ("fee", None),
+                    }
+                }
+            };
+            let ct = ins.content_type_str().map(String::from);
+            found.push(NewInscription {
+                input: i,
+                sealed: ct.as_deref() == Some(bsty_ordinals::sealed::CONTENT_TYPE),
+                content_type: ct,
+                size: ins.body.as_ref().map(|b| b.len() as u64).unwrap_or(0),
+                parents: ins.parents.iter().map(|p| p.to_string()).collect(),
+                delegate: ins.delegate.map(|d| d.to_string()),
+                to: to.into(),
+                output_index,
+                to_own_wallet: output_index.is_some_and(|k| outputs[k].mine),
+                revealed,
+            });
+        }
+    }
+    found
 }
 
 /// Decode and explain a PSBT: who pays whom, fees, signatures, and where every
@@ -209,6 +273,31 @@ pub async fn analyze(state: &AppState, psbt: &str) -> AppResult<PsbtView> {
         });
     }
 
+    let created = new_inscriptions(psbt, &inputs, &outputs);
+    for n in &created {
+        let what = n.content_type.clone().unwrap_or_else(|| "delegate".into());
+        match (n.to.as_str(), n.output_index) {
+            ("fee", _) => warnings.push(Warning {
+                level: "danger",
+                message: format!("The new inscription ({what}) would be paid to the miner as fee. Do not sign this."),
+            }),
+            ("output", Some(k)) if !n.to_own_wallet => warnings.push(Warning {
+                level: "caution",
+                message: format!(
+                    "This creates an inscription ({what}) and sends it to output #{k} ({}).",
+                    outputs[k].address.clone().unwrap_or_default()
+                ),
+            }),
+            ("unknown", _) => warnings.push(Warning {
+                level: "caution",
+                message:
+                    "This creates an inscription, but an input value is missing, so where it lands cannot be checked."
+                        .into(),
+            }),
+            _ => {}
+        }
+    }
+
     let fee = decoded.fee.or(analysis.as_ref().and_then(|a| a.fee));
     let vsize = analysis.as_ref().and_then(|a| a.estimated_vsize).or(Some(decoded.tx.vsize).filter(|v| *v > 0));
     let fee_rate = match (fee, vsize) {
@@ -271,6 +360,7 @@ pub async fn analyze(state: &AppState, psbt: &str) -> AppResult<PsbtView> {
         vsize,
         fee_rate,
         inscription_flows: flows,
+        new_inscriptions: created,
         warnings,
         sending_total,
     })
@@ -456,7 +546,7 @@ pub struct Broadcast {
 pub async fn broadcast_psbt(state: State<'_, AppState>, psbt: String, label: Option<String>) -> AppResult<Broadcast> {
     let psbt = normalize_psbt_text(&psbt)?;
     let view = analyze(&state, &psbt).await?;
-    if view.warnings.iter().any(|w| w.level == "danger" && w.message.contains("Inscription")) {
+    if view.warnings.iter().any(|w| w.level == "danger" && w.message.to_lowercase().contains("inscription")) {
         return Err(AppError::new(
             "inscription_to_fee",
             "This transaction would lose an inscription to fees. It was not broadcast.",

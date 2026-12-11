@@ -38,6 +38,8 @@ pub async fn open_wallet_inner(state: &AppState, name: &str) -> AppResult<()> {
     *state.wallet.write().unwrap() = Some(name.to_string());
     *state.labels.lock().unwrap() = LabelStore::open(&state.labels_path(name));
     state.wallet_inscriptions.write().unwrap().clear();
+    // Private notes opened for the previous wallet are closed.
+    state.unsealed.lock().unwrap().clear();
     let mut s = state.settings.write().unwrap();
     if s.node.wallet != name {
         s.node.wallet = name.to_string();
