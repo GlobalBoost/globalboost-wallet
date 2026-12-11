@@ -9,7 +9,7 @@ import os
 AXE = open(os.path.join(os.path.dirname(__file__), '../../node_modules/axe-core/axe.min.js')).read()
 URL = os.environ.get('GBW_URL', 'http://127.0.0.1:4173/')
 CHROME = os.environ.get('CHROME')
-PAGES = ["Overview","Send","Receive","Coins","History","Transaction editor","Multisig","Wallets","Ordinals","Paper wallet","Private AI Studio","Mining","Meet on Boostr","Settings","Help and guides"]
+PAGES = ["Overview","Send","Receive","Coins","History","Transaction editor","Multisig","Wallets","Node","Miner","Ordinals","Paper wallet","Private AI Studio","Meet on Boostr","Settings","Help and guides"]
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME) if CHROME else await p.chromium.launch()
@@ -29,6 +29,14 @@ async def main():
                 await page.add_script_tag(content=AXE)
                 r = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
                 results[f"{theme}:{name}"] = r
+            # The Miner screen's pool mode and payout choices.
+            await page.locator("nav.nav").get_by_role("button", name=re.compile("^Miner$")).click()
+            await page.wait_for_timeout(500)
+            await page.get_by_role("radio", name="Address in this wallet").click()
+            await page.get_by_role("radio", name=re.compile("^Pool")).click()
+            await page.wait_for_timeout(500)
+            await page.add_script_tag(content=AXE)
+            results[f"{theme}:Miner pool"] = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
             # The Boostr explanation dialog, opened from the Meet screen.
             await page.locator("nav.nav").get_by_role("button", name=re.compile("^Meet on Boostr")).click()
             await page.wait_for_timeout(500)
@@ -38,7 +46,16 @@ async def main():
             await page.add_script_tag(content=AXE)
             results[f"{theme}:Boostr dialog"] = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
             await page.keyboard.press("Escape")
+            # The first-launch welcome (the pretend app shows it for ?firstrun). The page
+            # reloads in dark mode, so the light pass sets the theme directly.
+            await page.goto(URL + "?firstrun"); await page.wait_for_timeout(1500)
+            if theme == "light":
+                await page.evaluate("document.documentElement.dataset.theme = 'light'")
+            await page.get_by_role("dialog", name="Welcome to GlobalBoost Wallet").wait_for()
+            await page.add_script_tag(content=AXE)
+            results[f"{theme}:Welcome"] = await page.evaluate("""async () => { const r = await axe.run(document, {runOnly: {type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}); return r.violations.map(v => ({id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, sample: v.nodes.slice(0,2).map(n=>n.target.join(' ')+' :: '+(n.failureSummary||'').slice(0,160))})) }""")
         await b.close()
+        print("Page checks:", len(results))
         total = 0
         for k,v in results.items():
             if v:

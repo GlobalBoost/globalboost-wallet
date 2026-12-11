@@ -28,3 +28,14 @@ describe('display helpers', () => {
     expect(formatHashrate(0)).toBe('0 H/s');
   });
 });
+
+describe('formatBytes', () => {
+  it('uses the largest sensible unit', async () => {
+    const { formatBytes } = await import('./format');
+    expect(formatBytes(512)).toBe('512 bytes');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatBytes(1_284_000_000)).toBe('1.2 GB');
+    expect(formatBytes(null)).toBe('unknown size');
+  });
+});

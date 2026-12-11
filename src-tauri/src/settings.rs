@@ -32,7 +32,7 @@ pub struct NodeSettings {
     pub url: String,
     pub rpc_user: String,
     pub rpc_password: String,
-    /// Bundled node: keep only recent blocks (MiB). 0 = full node.
+    /// Built-in node: MiB of old blocks to keep (pruning). 0 keeps every block.
     pub prune_mib: u32,
     pub wallet: String,
 }
@@ -40,13 +40,14 @@ pub struct NodeSettings {
 impl Default for NodeSettings {
     fn default() -> Self {
         NodeSettings {
-            backend: Backend::LocalNode,
+            // New installs start with the built-in node: nothing else to install.
+            backend: Backend::BundledNode,
             network: Network::Mainnet,
             datadir: String::new(),
             url: String::new(),
             rpc_user: String::new(),
             rpc_password: String::new(),
-            prune_mib: 0,
+            prune_mib: bsty_node::DEFAULT_PRUNE_MIB,
             wallet: String::new(),
         }
     }
@@ -231,6 +232,9 @@ impl Settings {
             a.unit = "BSTY".into();
         }
         self.miner.cpu_priority = self.miner.cpu_priority.min(5);
+        if self.node.prune_mib > 0 {
+            self.node.prune_mib = self.node.prune_mib.max(bsty_node::MIN_PRUNE_MIB);
+        }
         self
     }
 

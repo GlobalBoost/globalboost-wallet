@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restart-bundled-node"
+description = "Enables the restart_bundled_node command without any pre-configured scope."
+commands.allow = ["restart_bundled_node"]
+
+[[permission]]
+identifier = "deny-restart-bundled-node"
+description = "Denies the restart_bundled_node command without any pre-configured scope."
+commands.deny = ["restart_bundled_node"]

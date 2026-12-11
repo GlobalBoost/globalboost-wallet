@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Check bundled programs on the system they are built for:
+#   * globalboostd starts and reports its version
+#   * bsty-miner's self-test passes (every hash code path against the wallet's vectors)
+#   * a regtest node starts, answers RPC, and its built-in miner (the same optimized
+#     proof-of-work code) finds blocks paying to a wallet address, then stops cleanly
+#
+# usage: tools/sidecars/smoke-test.sh <dir with the binaries> <rust target triple>
+set -euo pipefail
+dir=$1
+target=$2
+exe=""
+[[ $target == *windows* ]] && exe=.exe
+node="$dir/globalboostd-$target$exe"
+miner="$dir/bsty-miner-$target$exe"
+chmod +x "$node" "$miner" 2>/dev/null || true
+
+"$node" -version | head -1
+"$miner" --selftest
+
+data=$(mktemp -d)
+data_arg=$data
+command -v cygpath >/dev/null && data_arg=$(cygpath -w "$data")
+port=28443
+"$node" -regtest -datadir="$data_arg" -rpcport=$port -listen=0 -fallbackfee=0.0001 -printtoconsole=0 &
+pid=$!
+cookie="$data/regtest/.cookie"
+
+rpc() { # method [params-json] [wallet]
+  curl -sf --user "$(cat "$cookie")" -H 'content-type: text/plain' \
+    --data-binary "{\"jsonrpc\":\"1.0\",\"id\":\"smoke\",\"method\":\"$1\",\"params\":${2:-[]}}" \
+    "http://127.0.0.1:$port/${3:+wallet/$3}"
+}
+result() { python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r if not isinstance(r,(dict,list)) else json.dumps(r))'; }
+
+for _ in $(seq 1 90); do
+  if [ -f "$cookie" ] && rpc getblockchaininfo >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+rpc getblockchaininfo | result
+
+rpc createwallet '["smoke"]' >/dev/null
+addr=$(rpc getnewaddress '["", "bech32"]' smoke | result)
+echo "mining to $addr"
+rpc setgenerate "[true, 1, \"$addr\"]" >/dev/null
+height=0
+for _ in $(seq 1 120); do
+  height=$(rpc getblockcount | result)
+  [ "$height" -ge 3 ] && break
+  sleep 1
+done
+rpc getmininginfo | result
+rpc setgenerate '[false]' >/dev/null
+rpc stop >/dev/null
+wait "$pid" || true
+echo "blocks mined: $height"
+test "$height" -ge 3

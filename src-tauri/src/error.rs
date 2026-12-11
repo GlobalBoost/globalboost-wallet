@@ -60,6 +60,17 @@ impl From<bsty_ai::AiError> for AppError {
     }
 }
 
+impl From<bsty_node::NodeError> for AppError {
+    fn from(e: bsty_node::NodeError) -> Self {
+        let code = match e {
+            bsty_node::NodeError::NotIncluded => "no_node_binary",
+            bsty_node::NodeError::Timeout => "node_timeout",
+            _ => "node_failed",
+        };
+        AppError::new(code, e.to_string())
+    }
+}
+
 impl From<bsty_miner::MinerError> for AppError {
     fn from(e: bsty_miner::MinerError) -> Self {
         AppError::new("miner", e.to_string())

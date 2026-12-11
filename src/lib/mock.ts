@@ -34,8 +34,9 @@ export async function listen(event: string, cb: (p: unknown) => void) {
 
 let settings: T.Settings = {
   version: 1,
-  first_run_done: true,
-  node: { backend: 'local_node', network: 'mainnet', datadir: '', url: '', rpc_user: '', rpc_password: '', prune_mib: 0, wallet: 'Everyday' },
+  // Open the pretend app with ?firstrun to see the first-launch welcome.
+  first_run_done: typeof location === 'undefined' || !/[?&]firstrun\b/.test(location.search),
+  node: { backend: 'bundled_node', network: 'mainnet', datadir: '', url: '', rpc_user: '', rpc_password: '', prune_mib: 2048, wallet: 'Everyday' },
   tor: { mode: 'builtin', external_proxy: '127.0.0.1:9050' },
   appearance: { theme: 'dark', font_scale: 1, ui_scale: 1, high_contrast: false, reduce_motion: false, advanced_mode: false, unit: 'BSTY' },
   ordinals: { enabled: true, server_url: 'https://ordpool.globalboost.ai', protect_inscriptions: true },
@@ -116,6 +117,23 @@ let solo: T.InternalMiner = {
   lastblockheight: 469_140, lastblocktime: now - 6 * 86400, totalhashes: 0, codepath: 'avx2', sha256: 'SHA-NI', uptime: 0,
 };
 let soloTimer: ReturnType<typeof setInterval> | null = null;
+const soloLog: string[] = [
+  '2026-12-03T22:04:11Z started 4 threads (avx2 code path, SHA-256 SHA-NI), paying to ' + addr('bech32', 'mine'),
+  '2026-12-03T22:04:19Z found block 469140 00000a51c3d8e2b4f6a7c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
+  '2026-12-04T07:15:02Z stopped',
+];
+
+// The built-in node, as the pretend backend runs it.
+let bundled: { state: T.NodeDetails['state']; message: string | null; since: number } = { state: 'running', message: null, since: Date.now() - 3 * 3600_000 };
+function setBundled(state: T.NodeDetails['state'], message: string | null = null) {
+  bundled = { state, message, since: Date.now() };
+}
+/** Test helper: the built-in node back to running, and the default settings it uses. */
+export function resetMockNode() {
+  setBundled('running');
+  settings.node.backend = 'bundled_node';
+  settings.node.prune_mib = 2048;
+}
 let tor: T.TorStatus = { mode: 'builtin', state: 'ready', proxy_url: 'socks5h://127.0.0.1:49152' };
 
 function overview(): T.WalletOverview {
@@ -185,7 +203,49 @@ const handlers: Record<string, (a: any) => unknown> = {
   save_settings: (a) => (settings = structuredClone(a.settings)),
   log_tail: () => '2026-12-09T15:02:11Z INFO GlobalBoost Wallet 0.1.0 starting\n2026-12-09T15:02:12Z INFO Tor bootstrapped (100%)\n2026-12-09T15:02:13Z INFO connected to GlobalBoost Core 25.1.0',
   connect_node: () => handlers.node_status({}),
-  node_status: () => ({ connected: true, backend: settings.node.backend, network: 'mainnet', blocks: 470_312, headers: 470_312, progress: 0.99999, syncing: false, peers: 9, version: 'GlobalBoost:25.1.0', onion_peers: true, pruned: false, via_tor: settings.tor.mode !== 'off', warnings: [], error: null, wallet: settings.node.wallet }),
+  node_status: () => {
+    if (settings.node.backend === 'bundled_node' && bundled.state !== 'running') {
+      return {
+        connected: false, backend: 'bundled_node', network: 'mainnet', blocks: 0, headers: 0, progress: 0, syncing: false, peers: 0, version: '', onion_peers: false, pruned: false, via_tor: false, warnings: [],
+        error: bundled.state === 'failed' ? { code: 'node_failed', message: bundled.message ?? 'The built-in node stopped.' } : bundled.state === 'stopped' ? { code: 'node_stopped', message: 'The built-in node is not running. Start it on the Node screen.' } : null,
+        wallet: null, starting: bundled.state === 'starting' ? bundled.message ?? 'Starting the node' : null,
+      };
+    }
+    return handlers.node_status_connected({});
+  },
+  node_status_connected: () => ({ starting: null, connected: true, backend: settings.node.backend, network: 'mainnet', blocks: 470_312, headers: 470_312, progress: 0.99999, syncing: false, peers: 9, version: 'GlobalBoostCore:25.1.0', onion_peers: true, pruned: false, via_tor: settings.tor.mode !== 'off', warnings: [], error: null, wallet: settings.node.wallet }),
+  node_details: (): T.NodeDetails => {
+    const running = bundled.state === 'running';
+    return {
+      included: true, in_use: settings.node.backend === 'bundled_node', state: bundled.state, message: bundled.message, network: 'mainnet',
+      datadir: '/home/you/.local/share/ai.globalboost.wallet/node', rpc_port: 28225, prune_mib: settings.node.prune_mib,
+      disk_bytes: running ? 1_284_000_000 : 1_280_000_000, blocks_bytes: running ? 902_000_000 : 0, pruned: settings.node.prune_mib > 0, prune_height: null,
+      blocks: running ? 470_312 : 0, headers: running ? 470_312 : 0, progress: running ? 0.99999 : 0, syncing: false, peers: running ? 9 : 0, peers_out: running ? 9 : 0,
+      tor: settings.tor.mode !== 'off', version: running ? 'GlobalBoostCore:25.1.0' : '', uptime_secs: running ? Math.round((Date.now() - bundled.since) / 1000) : 0, adopted: false,
+      log_tail: [
+        '2026-12-10T01:02:03Z GlobalBoost Core version v25.1.0 (release build)',
+        '2026-12-10T01:02:04Z Using data directory /home/you/.local/share/ai.globalboost.wallet/node',
+        '2026-12-10T01:02:09Z Loaded best chain: hashBestChain=00000c2f... height=470301',
+        '2026-12-10T01:02:15Z New outbound peer connected: version: 70016, blocks=470312, peer=3 (outbound-full-relay)',
+        '2026-12-10T01:03:40Z UpdateTip: new best=00000a8e... height=470312 version=0x20000000 log2_work=62.41 tx=1302114 date=2026-12-10T01:03:21Z progress=1.000000',
+      ],
+    };
+  },
+  start_bundled_node: async () => {
+    settings.node.backend = 'bundled_node';
+    if (bundled.state !== 'running') {
+      setBundled('starting', 'Loading block index');
+      setTimeout(() => setBundled('running'), 1500);
+    }
+    return handlers.node_status({});
+  },
+  stop_bundled_node: async () => { setBundled('stopping'); await wait(300); setBundled('stopped'); },
+  restart_bundled_node: async () => { setBundled('starting', 'Starting the node'); setTimeout(() => setBundled('running'), 1500); return handlers.node_status({}); },
+  set_node_storage: (a) => { settings.node.prune_mib = a.pruneMib; },
+  list_addresses: (): T.WalletAddress[] => [
+    { address: addr('bech32', 'mine'), label: 'Mining', received: 50 * COIN },
+    ...utxos.filter((u) => u.address).map((u) => ({ address: u.address!, label: u.label ?? '', received: u.amount })),
+  ],
   detect_local_node: () => ({ datadir: '/home/you/.globalboost', datadir_exists: true, cookie_found: true, conf_found: true, rpc_port: 8225 }),
   list_wallets: () => ({ loaded: ['Everyday'], on_disk: ['Everyday', 'Family vault (2 of 3)', 'Mining'], current: settings.node.wallet }),
   open_wallet: (a) => { settings.node.wallet = a.name; return overview(); },
@@ -258,11 +318,17 @@ const handlers: Record<string, (a: any) => unknown> = {
   miner_status: () => ({
     cpus: 8, solo_supported: true, solo: structuredClone(solo), network_hashrate: 184_000, difficulty: 0.0421, height: 470_312,
     expected_block_secs: solo.hashespersec > 0 ? (600 * 184_000) / solo.hashespersec : null, pool: structuredClone(pool), pool_binary_found: true,
+    solo_state_text: solo.generate ? 'Mining' : 'Stopped', block_reward: 25,
+    solo_bsty_per_day: solo.generate && solo.hashespersec > 0 ? (solo.hashespersec / 184_000) * 144 * 25 : null,
+    pool_bsty_per_day: pool.running ? (pool.stats.hashrate / 184_000) * 144 * 25 : null,
+    node_syncing: false, solo_log: soloLog.slice(-30),
   }),
   solo_start: (a) => {
-    solo = { ...solo, generate: true, genproclimit: a.threads, state: 'mining', address: a.address ?? addr('bech32', 'mine'), uptime: 0 };
+    solo = { ...solo, generate: true, genproclimit: a.threads, state: 'mining', address: a.address ?? addr('bech32', 'mine'), uptime: 0, hashespersec: 1050 * a.threads };
+    soloLog.push(`${new Date().toISOString().slice(0, 19)}Z started ${a.threads} threads (avx2 code path, SHA-256 SHA-NI), paying to ${solo.address}`);
     if (soloTimer) clearInterval(soloTimer);
     soloTimer = setInterval(() => { solo.uptime += 1; solo.hashespersec = 1050 * solo.genproclimit * (0.95 + Math.random() * 0.1); solo.totalhashes += Math.round(solo.hashespersec); }, 1000);
+    return solo.address;
   },
   solo_stop: () => { if (soloTimer) clearInterval(soloTimer); solo = { ...solo, generate: false, genproclimit: 0, hashespersec: 0, state: 'stopped' }; },
   pool_start: (a) => {

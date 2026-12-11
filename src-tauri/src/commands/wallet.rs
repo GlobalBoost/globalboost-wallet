@@ -473,3 +473,33 @@ pub async fn import_paper_wallet(state: State<'_, AppState>, wif_key: String, re
     }
     Ok(PaperImport { address, legacy_format: decoded.legacy, rescanning: rescan })
 }
+
+/// One of the wallet's receiving addresses, for choosing where mining rewards go.
+#[derive(Serialize)]
+pub struct WalletAddress {
+    pub address: String,
+    pub label: String,
+    /// Total ever received.
+    pub received: Amount,
+}
+
+/// The wallet's receiving addresses (not change), with labels. Works while the wallet
+/// is locked: no private key is needed to list addresses.
+#[tauri::command]
+pub async fn list_addresses(state: State<'_, AppState>) -> AppResult<Vec<WalletAddress>> {
+    let w = state.wallet_rpc()?;
+    let rows: Vec<serde_json::Value> = w.wallet_call("listreceivedbyaddress", json!([0, true])).await?;
+    let mut out: Vec<WalletAddress> = rows
+        .into_iter()
+        .filter_map(|r| {
+            Some(WalletAddress {
+                address: r.get("address")?.as_str()?.to_string(),
+                label: r.get("label").and_then(|l| l.as_str()).unwrap_or_default().to_string(),
+                received: Amount::from_core(r.get("amount").and_then(|a| a.as_f64()).unwrap_or(0.0)),
+            })
+        })
+        .collect();
+    // Labelled addresses first (Mining, names), then the rest.
+    out.sort_by(|a, b| a.label.is_empty().cmp(&b.label.is_empty()).then(a.label.cmp(&b.label)));
+    Ok(out)
+}

@@ -90,6 +90,34 @@ pub struct ChainParams {
     pub segwit_height: u32,
     pub ticker: &'static str,
     pub uri_scheme: &'static str,
+    /// Blocks between reward halvings (`consensus.nSubsidyHalvingInterval`).
+    pub halving_interval: u32,
+    /// Target seconds between blocks (`consensus.nPowTargetSpacing`).
+    pub target_spacing_secs: u32,
+}
+
+/// Blocks below this height paid 347 BSTY on every network (`GetBlockSubsidy`).
+pub const EARLY_REWARD_HEIGHT: u64 = 17_291;
+
+impl ChainParams {
+    /// New coins in the block at `height`, the same rule as GlobalBoost Core's
+    /// `GetBlockSubsidy`: 347 BSTY below height 17,291, then 50 BSTY halving every
+    /// `halving_interval` blocks (counted from height 0).
+    pub fn block_subsidy(&self, height: u64) -> crate::Amount {
+        const COIN: i64 = 100_000_000;
+        let halvings = height / self.halving_interval as u64;
+        if halvings >= 64 {
+            return crate::Amount::from_sat(0);
+        }
+        if height < EARLY_REWARD_HEIGHT {
+            return crate::Amount::from_sat(347 * COIN);
+        }
+        crate::Amount::from_sat((50 * COIN) >> halvings)
+    }
+
+    pub fn blocks_per_day(&self) -> f64 {
+        86_400.0 / self.target_spacing_secs as f64
+    }
 }
 
 pub static MAINNET: ChainParams = ChainParams {
@@ -110,6 +138,8 @@ pub static MAINNET: ChainParams = ChainParams {
     segwit_height: 239_904,
     ticker: "BSTY",
     uri_scheme: "globalboost",
+    halving_interval: 240000,
+    target_spacing_secs: 600,
 };
 
 pub static TESTNET: ChainParams = ChainParams {
@@ -130,6 +160,8 @@ pub static TESTNET: ChainParams = ChainParams {
     segwit_height: 834_624,
     ticker: "tBSTY",
     uri_scheme: "globalboost",
+    halving_interval: 210000,
+    target_spacing_secs: 600,
 };
 
 pub static SIGNET: ChainParams = ChainParams {
@@ -150,6 +182,8 @@ pub static SIGNET: ChainParams = ChainParams {
     segwit_height: 1,
     ticker: "sBSTY",
     uri_scheme: "globalboost",
+    halving_interval: 240000,
+    target_spacing_secs: 600,
 };
 
 pub static REGTEST: ChainParams = ChainParams {
@@ -170,6 +204,8 @@ pub static REGTEST: ChainParams = ChainParams {
     segwit_height: 0,
     ticker: "rBSTY",
     uri_scheme: "globalboost",
+    halving_interval: 150,
+    target_spacing_secs: 600,
 };
 
 impl ChainParams {
@@ -196,6 +232,24 @@ impl ChainParams {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn block_subsidy_matches_core() {
+        let m = Network::Mainnet.params();
+        // 347 BSTY before height 17,291 on every network.
+        assert_eq!(m.block_subsidy(1).to_sat(), 347 * 100_000_000);
+        assert_eq!(m.block_subsidy(17_290).to_sat(), 347 * 100_000_000);
+        assert_eq!(m.block_subsidy(17_291).to_sat(), 50 * 100_000_000);
+        // Halvings count from height 0 every 240,000 blocks.
+        assert_eq!(m.block_subsidy(239_999).to_sat(), 50 * 100_000_000);
+        assert_eq!(m.block_subsidy(240_000).to_sat(), 25 * 100_000_000);
+        assert_eq!(m.block_subsidy(470_312).to_sat(), 25 * 100_000_000);
+        assert_eq!(m.block_subsidy(480_000).to_sat(), 1_250_000_000);
+        assert_eq!(m.block_subsidy(240_000 * 64).to_sat(), 0);
+        // Regtest halves every 150 blocks, but the 347 rule comes first (as in Core).
+        assert_eq!(Network::Regtest.params().block_subsidy(200).to_sat(), 347 * 100_000_000);
+        assert_eq!(m.blocks_per_day(), 144.0);
+    }
+
     use super::*;
 
     #[test]

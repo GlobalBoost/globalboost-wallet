@@ -516,6 +516,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bsty-node"
+version = "0.1.0"
+dependencies = [
+ "bsty-chain",
+ "bsty-rpc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "bsty-ordinals"
 version = "0.1.0"
 dependencies = [
@@ -2219,6 +2232,7 @@ dependencies = [
  "bsty-ai",
  "bsty-chain",
  "bsty-miner",
+ "bsty-node",
  "bsty-ordinals",
  "bsty-rpc",
  "bsty-tor",

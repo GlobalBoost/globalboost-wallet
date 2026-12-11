@@ -5,7 +5,8 @@ Two GitHub Actions workflows live in `.github/workflows/`.
 | Workflow | Runs when | What it does |
 |---|---|---|
 | `ci.yml` | every pull request, every push to `main` | formatting, Clippy and tests on Linux, Windows and macOS; a build with the minimum Rust version; TypeScript typecheck, tests and build; the axe-core accessibility audit; the full wallet flow against GlobalBoost Core in regtest |
-| `release.yml` | a pushed version tag, **Run workflow** by hand, or a pull request that changes the packaging setup | installers for Windows, macOS and Linux, `SHA256SUMS.txt`, and (for tags only) a draft GitHub release |
+| `release.yml` | a pushed version tag, **Run workflow** by hand, or a pull request that changes the packaging setup | installers for Windows, macOS and Linux with the built-in node and miner, `SHA256SUMS.txt`, and (for tags only) a draft GitHub release |
+| `sidecars.yml` | called by `release.yml`, by hand, or a pull request that changes it | `globalboostd` and `bsty-miner` for every platform, each checked on its own system |
 
 ## Cutting a release
 
@@ -68,14 +69,28 @@ the user approves it once.
 Signing). Once you have one, add a signing step before **Collect installers** in
 `release.yml`, following Tauri's Windows signing guide.
 
-## Bundling bsty-miner and globalboostd
+## The built-in node and miner
 
-Releases do not bundle the helper programs yet, so pool mining asks users to install
-bsty-miner and the built-in node option is unavailable. To bundle them, add a step before
-**Build installers** that downloads the matching release binaries, checks their SHA-256 sums
-and signatures, and copies them into `src-tauri/binaries/` as described in
-[`src-tauri/binaries/README.md`](../src-tauri/binaries/README.md). Then add
-`--config src-tauri/tauri.sidecars.conf.json` to the build arguments.
+Every installer includes `globalboostd` (the built-in node) and `bsty-miner` (pool mining).
+The **Node and miner binaries** workflow (`.github/workflows/sidecars.yml`) builds both from
+GlobalBoost Core at the tag in `src-tauri/binaries/CORE_REF`:
+
+| Target | Built on | How |
+|---|---|---|
+| Linux x64 | `ubuntu-24.04` | Core's `depends`, libraries linked in statically |
+| Windows x64 | `ubuntu-24.04` | MinGW-w64 cross build with `depends`, one static `.exe` each |
+| macOS Apple silicon | `macos-15` | native, pinned Boost and static libevent, minimum macOS 11 |
+| macOS Intel | `macos-15-intel` | same |
+
+Each result is then checked on its own system: the node starts, `bsty-miner --selftest`
+passes, and a regtest node's built-in miner finds blocks. The release build puts them in
+`src-tauri/binaries/` (the Mac app gets universal copies made with `lipo`), builds with
+`--config src-tauri/tauri.sidecars.conf.json`, and fails if an installer is missing either
+program. Builds are cached per Core tag, so only the first release after a change waits for
+them (about 15 minutes, longer for Intel Macs).
+
+To ship a newer GlobalBoost Core, change `src-tauri/binaries/CORE_REF` in a pull request. CI
+then tests the wallet against it and the next release bundles it.
 
 ## When a job fails
 
@@ -90,8 +105,8 @@ and signatures, and copies them into `src-tauri/binaries/` as described in
 
 ## Keeping CI current
 
-* The regtest job builds GlobalBoost Core from the tag in `CORE_REF` (now `v25.1.0`) and caches
-  the binaries, so only the first run after a change pays the few minutes the build takes. Bump `CORE_REF`
-  to test a new Core release.
+* The regtest job builds GlobalBoost Core from the tag in `src-tauri/binaries/CORE_REF` (now
+  `v25.1.0`) and caches it, so only the first run after a change pays the few minutes the build
+  takes. It also runs the built-in node manager against that node.
 * The minimum Rust version job reads `rust-version` from `Cargo.toml`. Raise it there when a
   dependency update needs a newer Rust.

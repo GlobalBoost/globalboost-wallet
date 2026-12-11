@@ -65,6 +65,42 @@ export interface NodeStatus {
   warnings: string[];
   error: AppError | null;
   wallet: string | null;
+  /** The built-in node is starting: what it is doing now. The wallet connects when it is ready. */
+  starting: string | null;
+}
+
+/** Everything the Node screen shows about the built-in node. */
+export interface NodeDetails {
+  included: boolean;
+  in_use: boolean;
+  state: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed';
+  message: string | null;
+  network: string;
+  datadir: string;
+  rpc_port: number;
+  /** MiB of old blocks kept; 0 keeps every block. */
+  prune_mib: number;
+  disk_bytes: number;
+  blocks_bytes: number;
+  pruned: boolean;
+  prune_height: number | null;
+  blocks: number;
+  headers: number;
+  progress: number;
+  syncing: boolean;
+  peers: number;
+  peers_out: number;
+  tor: boolean;
+  version: string;
+  uptime_secs: number;
+  adopted: boolean;
+  log_tail: string[];
+}
+
+export interface WalletAddress {
+  address: string;
+  label: string;
+  received: Sats;
 }
 
 export interface LocalNodeProbe {
@@ -287,6 +323,15 @@ export interface MinerStatus {
   difficulty: number | null;
   height: number | null;
   expected_block_secs: number | null;
+  solo_state_text: string;
+  /** New coins in the next block, in BSTY (before fees). */
+  block_reward: number | null;
+  /** Average BSTY per day at the current hashrate. */
+  solo_bsty_per_day: number | null;
+  /** Same for pool mining, before the pool's fee. */
+  pool_bsty_per_day: number | null;
+  node_syncing: boolean;
+  solo_log: string[];
   pool: PoolSnapshot;
   pool_binary_found: boolean;
 }

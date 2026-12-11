@@ -64,7 +64,10 @@ pub struct AppState {
     pub tor: tokio::sync::Mutex<TorRuntime>,
     pub tor_status: RwLock<TorStatus>,
     pub pool_miner: Arc<PoolMiner>,
-    pub bundled_node: tokio::sync::Mutex<Option<tokio::process::Child>>,
+    /// The GlobalBoost Core node bundled with the wallet (globalboostd).
+    pub node_manager: bsty_node::ManagedNode,
+    /// Rebuild the built-in node's database on its next start (back to keeping all blocks, or repair).
+    pub node_reindex_next: AtomicBool,
     pub ai_jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Inscriptions found on the open wallet's outputs (refreshed from Ordpool).
     pub wallet_inscriptions: RwLock<Vec<InscriptionCard>>,

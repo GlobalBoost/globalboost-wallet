@@ -9,7 +9,7 @@ import { Button, Callout, Field, PageHead, Pill, Progress, Segmented, TabPanel, 
 type Tab = 'connection' | 'privacy' | 'appearance' | 'ordinals' | 'ai' | 'boostr' | 'diagnostics';
 
 export function SettingsView() {
-  const { settings, saveSettings, toast, navigate, setTor, tor, refreshNode, refreshWallet, info, setAppearance } = useApp();
+  const { settings, saveSettings, toast, navigate, setTor, tor, refreshNode, refreshWallet, info, setAppearance, reconnect } = useApp();
   const [tab, setTab] = useState<Tab>('connection');
   const [draft, setDraft] = useState<Settings | null>(settings);
   const [busy, setBusy] = useState<string | null>(null);
@@ -36,10 +36,10 @@ export function SettingsView() {
     setBusy('connect');
     try {
       await saveSettings(draft);
-      const st = await api.connectNode();
-      toast(st.connected ? 'success' : 'error', st.connected ? `Connected to ${st.version || 'GlobalBoost Core'} at block ${st.blocks.toLocaleString()}.` : st.error?.message ?? 'Could not connect.');
+      const st = await reconnect();
+      if (st.starting) toast('info', `The built-in node is starting: ${st.starting}. The wallet connects as soon as it is ready.`);
+      else toast(st.connected ? 'success' : 'error', st.connected ? `Connected to ${st.version || 'GlobalBoost Core'} at block ${st.blocks.toLocaleString()}.` : st.error?.message ?? 'Could not connect.');
       refreshNode();
-      refreshWallet();
     } catch (e) {
       toast('error', (e as { message: string }).message);
     } finally {
@@ -54,7 +54,9 @@ export function SettingsView() {
       const t = await api.torApply();
       setTor(t);
       toast(t.state === 'error' ? 'error' : 'success', t.state === 'error' ? t.message ?? 'Tor problem' : draft.tor.mode === 'off' ? 'Tor turned off.' : 'Tor is starting. Connections wait for it.');
-      api.connectNode().then(() => { refreshNode(); refreshWallet(); }).catch(() => refreshNode());
+      // The built-in node picks up the new setting when it restarts.
+      const reconnectNode = draft.node.backend === 'bundled_node' ? api.restartBundledNode().then(() => reconnect()) : reconnect();
+      reconnectNode.then(() => { refreshNode(); refreshWallet(); }).catch(() => refreshNode());
     } catch (e) {
       toast('error', (e as { message: string }).message);
     } finally {
@@ -87,9 +89,9 @@ export function SettingsView() {
           <section className="card stack">
             <div role="radiogroup" aria-label="Where is your GlobalBoost node?" className="choice-grid">
               {([
-                ['local_node', 'Node on this computer', 'GlobalBoost Core (globalboost-qt or globalboostd) runs here. Most private. Recommended.'],
+                ['bundled_node', 'Built-in node (recommended)', info?.node_bundled === false ? 'Not included in this copy of the wallet.' : 'Included with the wallet. It starts and stops with the wallet; nothing else to install.'],
+                ['local_node', 'GlobalBoost Core on this computer', 'The GlobalBoost-Y app (globalboost-qt or globalboostd) you run yourself.'],
                 ['remote_node', 'My node elsewhere', 'Your own node at home or on a server, ideally reached over Tor (.onion).'],
-                ['bundled_node', 'Built-in node', 'The wallet starts its own globalboostd. Choose pruning to save disk space.'],
               ] as const).map(([id, title, desc]) => (
                 <button key={id} type="button" role="radio" aria-checked={draft.node.backend === id} className="choice" onClick={() => set('node', { backend: id })}>
                   <strong>{title}</strong><span>{desc}</span>
@@ -103,9 +105,10 @@ export function SettingsView() {
                 </select>
               </Field>
               {draft.node.backend === 'bundled_node' && (
-                <Field label="Disk space for blocks" htmlFor="prune" hint="Keep only recent blocks. 0 keeps everything (needed for Ordinals indexing elsewhere).">
+                <Field label="Disk space for old blocks" htmlFor="prune" hint="The node checks every block either way. Keeping every block is needed to restore an old wallet backup with its history.">
                   <select id="prune" className="select" value={draft.node.prune_mib} onChange={(e) => set('node', { prune_mib: Number(e.target.value) })}>
-                    <option value={0}>Keep all blocks</option><option value={2000}>About 2 GB</option><option value={5000}>About 5 GB</option><option value={10000}>About 10 GB</option>
+                    <option value={2048}>About 2 GB (recommended)</option><option value={5120}>About 5 GB</option><option value={0}>Keep every block</option>
+                    {![0, 2048, 5120].includes(draft.node.prune_mib) && <option value={draft.node.prune_mib}>About {(draft.node.prune_mib / 1024).toFixed(1)} GB</option>}
                   </select>
                 </Field>
               )}
@@ -145,7 +148,7 @@ export function SettingsView() {
             )}
             <div className="btn-row">
               <Button variant="primary" size="lg" icon={<Plug aria-hidden="true" />} busy={busy === 'connect'} onClick={connect}>Save and connect</Button>
-              {draft.node.backend === 'bundled_node' && <Button busy={busy === 'start'} onClick={async () => { setBusy('start'); try { await saveSettings(draft); await api.startBundledNode(); toast('success', 'Built-in node starting. It needs time to download the blockchain.'); setTimeout(connect, 4000); } catch (e) { toast('error', (e as { message: string }).message); } finally { setBusy(null); } }}>Start built-in node</Button>}
+              {draft.node.backend === 'bundled_node' && <Button onClick={() => navigate('node')}>Open Node</Button>}
               <Button variant="ghost" onClick={() => navigate('help', { helpTopic: 'connect-node' })}>How to set up a node</Button>
             </div>
           </section>

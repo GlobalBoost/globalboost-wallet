@@ -69,7 +69,8 @@ pub fn run() {
                 tor: tokio::sync::Mutex::new(TorRuntime::Off),
                 tor_status: RwLock::new(Default::default()),
                 pool_miner: Arc::new(pool_miner),
-                bundled_node: tokio::sync::Mutex::new(None),
+                node_manager: bsty_node::ManagedNode::new(),
+                node_reindex_next: std::sync::atomic::AtomicBool::new(false),
                 ai_jobs: Mutex::new(Default::default()),
                 wallet_inscriptions: RwLock::new(Vec::new()),
             };
@@ -77,12 +78,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Stop the pool miner with the main window so it never keeps running hidden.
+            // Stop the pool miner and the built-in node with the main window so they never
+            // keep running hidden. The node shuts down cleanly (it may take a few seconds);
+            // if it does not finish in time, the next start takes it over.
             if let tauri::WindowEvent::Destroyed = event {
                 if window.label() == "main" {
                     let state = window.state::<AppState>();
                     let miner = state.pool_miner.clone();
-                    tauri::async_runtime::block_on(miner.stop());
+                    let node = state.node_manager.clone();
+                    tauri::async_runtime::block_on(async move {
+                        miner.stop().await;
+                        node.stop(std::time::Duration::from_secs(30)).await;
+                    });
                 }
             }
         })
@@ -100,6 +107,10 @@ pub fn run() {
             commands::node::detect_local_node,
             commands::node::start_bundled_node,
             commands::node::stop_bundled_node,
+            commands::node::restart_bundled_node,
+            commands::node::node_details,
+            commands::node::set_node_storage,
+            commands::wallet::list_addresses,
             commands::wallet::list_wallets,
             commands::wallet::open_wallet,
             commands::wallet::create_wallet,

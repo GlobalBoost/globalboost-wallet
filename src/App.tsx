@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowDownLeft, ArrowUpRight, BookOpen, Bot, CheckCircle2, Coins, Cpu, FileText, Gem, History, Home, Info,
-  KeyRound, Lock, Minus, Moon, Plus, Printer, Settings as SettingsIcon, Shield, ShieldCheck, Sun, Unlock, Users, Video, Wallet, X, XCircle,
+  KeyRound, Lock, Minus, Moon, Plus, Printer, Server, Settings as SettingsIcon, Shield, ShieldCheck, Sun, Unlock, Users, Video, Wallet, X, XCircle,
 } from 'lucide-react';
 import { useApp, type Route } from './lib/appstate';
 import { api } from './lib/api';
@@ -21,6 +21,8 @@ import { Miner } from './modules/miner/Miner';
 import { SettingsView } from './modules/settings/Settings';
 import { Help } from './modules/help/Help';
 import { Meet } from './modules/boostr/Meet';
+import { NodeView } from './modules/node/Node';
+import { Welcome } from './modules/node/Welcome';
 import { BoostrDialog } from './modules/boostr/MeetParts';
 
 interface NavItem { id: Route; label: string; icon: ReactNode; tip: string; key?: string }
@@ -42,10 +44,11 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'GlobalBoost',
     items: [
+      { id: 'node', label: 'Node', icon: <Server aria-hidden="true" />, tip: 'The built-in GlobalBoost node: status, sync progress and disk space' },
+      { id: 'miner', label: 'Miner', icon: <Cpu aria-hidden="true" />, tip: 'Mine BSTY with your CPU, solo or with a pool. The miner is included.' },
       { id: 'ordinals', label: 'Ordinals', icon: <Gem aria-hidden="true" />, tip: 'Your inscriptions, the gallery and the live mempool', key: '7' },
       { id: 'paper', label: 'Paper wallet', icon: <Printer aria-hidden="true" />, tip: 'Make offline paper wallets. Works without any connection.', key: '8' },
       { id: 'studio', label: 'Private AI Studio', icon: <Bot aria-hidden="true" />, tip: 'Chat with AI models running on your own computer', key: '9' },
-      { id: 'miner', label: 'Mining', icon: <Cpu aria-hidden="true" />, tip: 'Mine BSTY with your CPU, solo or with a pool' },
       { id: 'meet', label: 'Meet on Boostr', icon: <Video aria-hidden="true" />, tip: 'Video call other people in a Boostr.live room. Opens in your web browser.' },
     ],
   },
@@ -62,11 +65,19 @@ function TorPill() {
 }
 
 function NodePill() {
-  const { node, navigate } = useApp();
+  const { node, navigate, settings } = useApp();
+  const builtIn = settings?.node.backend === 'bundled_node';
+  if (node?.starting) {
+    return (
+      <Tip text={`The built-in node is starting: ${node.starting}. The wallet connects as soon as it is ready.`} below>
+        <button className="pill info" onClick={() => navigate('node')}><span className="spinner" aria-hidden="true" /> Starting node</button>
+      </Tip>
+    );
+  }
   if (!node?.connected) {
     return (
       <Tip text={node?.error?.message ?? 'Not connected to a GlobalBoost node. Click to set up the connection.'} below>
-        <button className="pill bad" onClick={() => navigate('settings')}><XCircle aria-hidden="true" /> Node offline</button>
+        <button className="pill bad" onClick={() => navigate(builtIn ? 'node' : 'settings')}><XCircle aria-hidden="true" /> Node offline</button>
       </Tip>
     );
   }
@@ -153,6 +164,7 @@ function Page({ route }: { route: Route }) {
     case 'studio': return <Studio />;
     case 'miner': return <Miner />;
     case 'meet': return <Meet />;
+    case 'node': return <NodeView />;
     case 'settings': return <SettingsView />;
     case 'help': return <Help />;
   }
@@ -160,7 +172,7 @@ function Page({ route }: { route: Route }) {
 
 const TITLES: Record<Route, string> = {
   dashboard: 'Overview', send: 'Send', receive: 'Receive', coins: 'Coins', history: 'History', editor: 'Transaction editor',
-  multisig: 'Multisig', wallets: 'Wallets', ordinals: 'Ordinals', paper: 'Paper wallet', studio: 'Private AI Studio', miner: 'Mining', meet: 'Meet on Boostr',
+  multisig: 'Multisig', wallets: 'Wallets', ordinals: 'Ordinals', paper: 'Paper wallet', studio: 'Private AI Studio', miner: 'Miner', meet: 'Meet on Boostr', node: 'Node',
   settings: 'Settings', help: 'Help',
 };
 
@@ -262,6 +274,7 @@ export function App() {
       </main>
       <UnlockDialog />
       <BoostrDialog />
+      <Welcome />
       <Toasts />
     </div>
   );
