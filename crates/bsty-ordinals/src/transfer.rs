@@ -97,6 +97,9 @@ pub struct TransferPlan {
     pub fee: u64,
     pub vsize: u64,
     pub recipient_index: usize,
+    /// Other inscriptions on the same coin; they go to the recipient too.
+    #[serde(default)]
+    pub also_moves: Vec<String>,
 }
 
 #[derive(Debug, Error, PartialEq)]
@@ -204,7 +207,7 @@ fn finish(
         _ => return Err(TransferError::FlowCheck),
     }
     debug_assert_eq!(in_values.iter().sum::<u64>(), out_values.iter().sum::<u64>() + fee);
-    Ok(TransferPlan { inputs, outputs, fee, vsize, recipient_index })
+    Ok(TransferPlan { inputs, outputs, fee, vsize, recipient_index, also_moves: vec![] })
 }
 
 #[cfg(test)]

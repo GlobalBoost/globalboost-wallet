@@ -63,6 +63,18 @@ impl NetworkInfo {
     pub fn onion_reachable(&self) -> bool {
         self.networks.iter().any(|n| n.name == "onion" && n.reachable)
     }
+
+    /// True when the node can only talk to peers through a proxy (Tor) or private
+    /// overlays: every reachable IPv4/IPv6 network has a proxy set. Transactions it
+    /// relays then do not reveal the computer's IP address to peers.
+    pub fn peers_only_via_proxy(&self) -> bool {
+        self.networkactive
+            && self
+                .networks
+                .iter()
+                .filter(|n| n.name == "ipv4" || n.name == "ipv6")
+                .all(|n| !n.reachable || !n.proxy.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -273,7 +285,7 @@ pub struct FeeEstimate {
 
 impl FeeEstimate {
     pub fn sat_per_vbyte(&self) -> Option<f64> {
-        self.feerate.map(|r| r * 100_000_000.0 / 1000.0)
+        self.feerate.map(|r| ((r * 100_000_000.0 / 1000.0) * 100.0).round() / 100.0)
     }
 }
 
@@ -447,6 +459,23 @@ mod tests {
         )
         .unwrap();
         assert!(p.is_input_signed(0) && p.is_input_signed(1));
+    }
+
+    #[test]
+    fn proxy_only_peers() {
+        let n = |json: &str| serde_json::from_str::<NetworkInfo>(json).unwrap();
+        let tor = n(r#"{"networkactive":true,"networks":[
+            {"name":"ipv4","limited":false,"reachable":true,"proxy":"127.0.0.1:9050"},
+            {"name":"ipv6","limited":false,"reachable":true,"proxy":"127.0.0.1:9050"},
+            {"name":"onion","limited":false,"reachable":true,"proxy":"127.0.0.1:9050"}]}"#);
+        assert!(tor.peers_only_via_proxy());
+        let onion_only = n(r#"{"networkactive":true,"networks":[
+            {"name":"ipv4","limited":true,"reachable":false,"proxy":""},
+            {"name":"onion","limited":false,"reachable":true,"proxy":"127.0.0.1:9050"}]}"#);
+        assert!(onion_only.peers_only_via_proxy());
+        let clear = n(r#"{"networkactive":true,"networks":[
+            {"name":"ipv4","limited":false,"reachable":true,"proxy":""}]}"#);
+        assert!(!clear.peers_only_via_proxy());
     }
 
     #[test]

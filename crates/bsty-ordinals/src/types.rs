@@ -21,6 +21,10 @@ pub struct InscriptionCard {
     pub address: Option<String>,
     #[serde(default)]
     pub brc20: Option<Value>,
+    /// Found by the wallet in its own transactions and not (yet) reported by the
+    /// Ordinals server, so `number` is not known (0).
+    #[serde(default)]
+    pub local: bool,
 }
 
 impl InscriptionCard {
